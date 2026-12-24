@@ -1,0 +1,4 @@
+INNOV8 BILLING v1.0.5 — Final UI refinement
+Innov8 Publications, Accra, Ghana
+Offline-first PWA. Currency: GHS. VAT: not registered.
+Drop-in replacement for v1.0.4 — same IndexedDB database (schema v1), no fresh database required.

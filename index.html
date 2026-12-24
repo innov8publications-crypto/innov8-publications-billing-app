@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en-GH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="INNOV8 BILLING — offline-first invoicing and receipt management for Innov8 Publications.">
+  <meta name="theme-color" content="#07a3b9">
+  <title>INNOV8 BILLING — Innov8 Publications</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/logo.png" alt="Innov8 Publications logo">
+      <div>
+        <strong>INNOV8 BILLING</strong>
+        <span>Innov8 Publications · Accra, Ghana</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="sync-pill" class="sync-pill local">● Starting…</span>
+    </div>
+  </header>
+
+  <nav class="mainnav" aria-label="Main">
+    <button class="nav-btn active" data-action="nav" data-view="dashboard">Dashboard</button>
+    <button class="nav-btn" data-action="nav" data-view="invoices">Invoices</button>
+    <button class="nav-btn" data-action="nav" data-view="quotations">Quotations</button>
+    <button class="nav-btn" data-action="nav" data-view="receipts">Receipts</button>
+    <button class="nav-btn" data-action="nav" data-view="customers">Customers</button>
+    <button class="nav-btn" data-action="nav" data-view="settings">Settings</button>
+  </nav>
+
+  <main id="view"></main>
+
+  <footer class="app-footer">
+    <span>INNOV8 BILLING · Offline-first · Data stored on this device (IndexedDB) · Currency GHS · VAT not registered</span>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <!-- Print-only document sheet. Populated before window.print() / PDF export. -->
+  <div id="print-root" aria-hidden="true"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

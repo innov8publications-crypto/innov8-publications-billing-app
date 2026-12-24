@@ -1,0 +1,190 @@
+# INNOV8 BILLING — Release Notes
+
+## v1.0.5 — Final UI refinement
+
+The interface is polished for daily use, with the same six sections
+(Dashboard, Invoices, Quotations, Receipts, Customers, Settings).
+Pro-forma invoices and credit notes remain accessible under Invoices;
+payments remain a sub-view of Invoices.
+
+- Soft mint/sage-green background and a large white workspace with
+  generously rounded corners and subtle shadows.
+- Rounded pill navigation (teal active state), rounded buttons,
+  cards, panels and input fields; teal/green primary accent with
+  soft coral highlights for important actions such as Create Invoice.
+- Dashboard: welcoming header, prominent Create Invoice, Total
+  invoices, Total outstanding, Payments received and Today's invoices
+  as rounded information panels, Quick actions (quotation, pro-forma,
+  receipt, payment, customer) and Recent documents across all types.
+- Restrained hover transitions; comfortable spacing; responsive on
+  Windows and Android.
+- Invoice and receipt banners verified again in preview, print and
+  downloaded PDFs: INVOICE and RECEIPT each appear as one complete
+  word rotated 90 degrees, centred in the teal banner.
+- No functionality, calculation, numbering, IndexedDB or document
+  design changes. Offline operation and Google Drive sync unchanged.
+- Drop-in replacement: same IndexedDB database (schema v1), no data
+  migration. Service-worker cache moves v6 → v7.
+
+Verified: unit 10/10 · Stage 1 17/17 · Navigation 26/26 · Stage 2
+41/41 · Layout: all pass · Correction editing 24/24, plus visual
+checks of the dashboard and both banner types in PDF exports.
+
+## v1.0.4 — Invoice banner word fix
+
+The document-type word in the teal vertical banner (INVOICE,
+QUOTATION, RECEIPT, PRO-FORMA INVOICE, CREDIT NOTE) is now rendered
+as **one complete horizontal text string rotated 90 degrees**,
+centred vertically and horizontally in the banner — exactly as in
+the original header. This replaces the previous per-letter stacked
+rendering. The fix is in the shared document template, so previews,
+print output and PDF downloads all show the same banner. Banner
+dimensions, colour, position, logo, business details and layout are
+unchanged; long words (e.g. PRO-FORMA INVOICE) scale down slightly
+so they fit inside the banner.
+
+Drop-in replacement: same IndexedDB database (schema v1), no data
+migration. Service-worker cache moves v5 → v6.
+
+Verified visually in preview, print media and a downloaded PDF, plus
+the full regression: unit 10/10 · Stage 1 17/17 · Navigation 26/26 ·
+Stage 2 41/41 · Layout: all pass · Correction editing 24/24.
+
+## v1.0.3 — Simplified interface
+
+The interface is now plain and straightforward for everyday use, with
+**exactly six sections**: Dashboard, Invoices, Quotations, Receipts,
+Customers and Settings. Pro-forma invoices and credit notes live under
+Invoices as tabs, and payments are a sub-view of Invoices. Nothing was
+removed: all document types, correction editing, PDF generation,
+offline operation and Google Drive sync work exactly as before, and
+existing records open unchanged.
+
+- **Dashboard** shows only what matters today: Today's invoices,
+  Total outstanding, Payments received this month, Recent invoices,
+  and a large **Create Invoice** button.
+- **Invoices** uses a segmented control (Invoices / Pro-forma /
+  Credit Notes / All) with search. Opening a document shows View,
+  Edit, Download PDF, Print and Record Payment.
+- **New Invoice** is a straightforward form: customer, date,
+  description, quantity and unit price, with auto-calculated totals
+  and **Save Draft** / **Issue Invoice**.
+- Clean, spacious white layout with large readable buttons and simple
+  icons, comfortable on Windows and Android. The invoice PDF design
+  and the original logo are unchanged.
+- Drop-in replacement: same IndexedDB database (schema v1); no data
+  migration. Service-worker cache moves v4 → v5.
+
+Verified by the new `tests/e2e-nav.py` (26 checks) plus the full
+regression: unit 10/10 · Stage 1 17/17 · Stage 2 41/41 · Layout:
+all pass · Correction editing 24/24.
+
+## v1.0.2 — Correction editing for issued documents
+
+Ordinary mistakes can now be corrected in place on **issued invoices,
+quotations and pro-forma invoices** — no credit note needed for
+typographical or data-entry fixes. The document number, status and all
+payment/receipt records are preserved; totals recalculate automatically
+and every correction is recorded in a visible correction history.
+
+- Viewer shows an **Edit** button for issued invoices/quotations/
+  pro-forma invoices; the editor offers **Save Changes** and **Cancel**.
+- Correctable: customer name, attn, billing address, telephone (with an
+  option to update the customer record too), date, due date, validity
+  days, item descriptions, quantities, unit prices, discount, notes, terms.
+- If a correction lowers the total below what was already paid, the
+  editor warns live and the viewer flags the overpayment; payments and
+  receipts are never deleted or altered.
+- Receipts and credit notes remain locked after issue (payment records).
+- Drop-in replacement: same IndexedDB database (schema v1); the
+  `corrections` field is additive, so existing records need no migration.
+  Service-worker cache moves v3 → v4.
+
+Verified by `tests/e2e-edit.py` (24 checks) plus the full regression:
+unit 10/10 · Stage 1 17/17 · Stage 2 41/41 · Layout: all pass.
+
+## v1.0.1 — Invoice table / totals layout correction
+
+Targeted layout correction only — no business logic, calculations,
+branding, colours, typography or logo changes. **Drop-in replacement:**
+same IndexedDB database (`innov8-billing`, schema v1) — existing
+customers, documents, payments and settings are preserved; no fresh
+database is required. Only the service-worker cache version moves
+(v2 → v3) so installed copies pick up the corrected files.
+
+### Changed files
+
+| File | Change |
+|---|---|
+| `js/docTemplate.js` | Document rebuilt as a single `<table>` with a fixed `<colgroup>` (QTY 64px, DESCRIPTION flexible, Unit Cost 130px, Total Cost 130px). Bill-to/No./Date rows and each totals row share the same column edges. Banner word built from stacked letters instead of `writing-mode` + rotate. |
+| `css/app.css` | Single-table rules: `table-layout: fixed`, `border-collapse: collapse`; removed the old flex meta/totals styles. |
+| `js/pdf.js` | PDF capture now renders the print sheet off-screen before html2canvas (it previously captured a blank canvas because `#print-root` is `display:none` on screen). Capture is split into `buildPdfFromCanvas`. |
+| `sw.js` | Cache version v2 → v3. |
+| `tests/e2e-layout.py` | **New.** Measures header/item/totals geometry for invoices with 1, 6 and 12 items, in viewer and print media, plus a non-blank PDF guard. |
+| `tests/e2e.py`, `tests/e2e-stage2.py` | Banner assertions updated for the letter-stacked banner. |
+
+### Verified
+
+- Geometry: all four column edges identical across header, first/last
+  item rows and totals, within 1px; totals start exactly at the Unit
+  Cost edge and end at the table edge; edges do not drift with item count.
+- PDF export of a 6-item invoice: 362 KB, embedded image present
+  (previously blank, 3 KB).
+- Full regression: unit 10/10 · Stage 1 17/17 · Stage 2 41/41 · Layout suite: all pass.
+
+## v1.0.0 — Stage 2 release (release-ready, installable)
+
+First installable release. All five document types, offline-first operation,
+payments, PDF/print, backup/restore and the Google Drive sync engine are in
+place. No paid services. No login.
+
+### Verified in this release
+
+| Area | Evidence |
+|---|---|
+| All five document types issue with correct prefixes | `tests/e2e-stage2.py`: QTN-26-0001, PFI-26-0001, RCP-26-0001, INV-26-0001, CN-26-0001 |
+| Numbering never reused; drafts carry no number | Draft → issue allocates INV-26-0002; counter merge takes maximum |
+| Partial / full payments, balances | 80% deposit → *Partially Paid*, balance 1,310.00; credit note settles invoice to *Paid* |
+| Overpayment protection (incl. credit notes) | Payment above outstanding balance is rejected with an error |
+| Receipt generation | Auto-receipt on payment + manual receipts; no phantom balance on receipts |
+| PDF & printing | Real PDF download (valid `%PDF`); print media shows only the document sheet |
+| Original logo integrity | `assets/header-original.jpg` byte-identical to the banner embedded in the sample PDF (SHA-256 below); `assets/logo.png` is a rectangular crop only — no pixel altered, no redraw, no recolour |
+| Backup export → wipe → restore | Export contains all five types; restore after a full wipe verified |
+| Data persistence | IndexedDB survives reload and offline reload (service worker) |
+| PWA | Manifest (standalone, 192/512 + maskable icons), service worker controlling the page |
+| Google Drive sync without credentials | Fails cleanly with a "not configured" message; merge/conflict logic unit-tested. **Live sync needs your free Google OAuth Client ID** (see INSTALL.md) |
+| Unit tests | 10/10 pass (`node --test tests/`) |
+| Browser suites | Stage 1: 17/17 · Stage 2: 41/41 |
+
+### Bugs found and fixed during Stage 2 review
+
+1. **Backup restore always failed** — `mergeSnapshots` dropped `schemaVersion`,
+   so the merged snapshot failed validation on import. Fixed; regression-tested.
+2. **Credit notes printed a raw ID** in the *Against:* field instead of the
+   invoice number. Fixed.
+3. **Receipts showed a phantom "Balance"** equal to the receipt total. Fixed.
+4. **Overpayment check ignored credit notes**, allowing payments above the
+   true outstanding balance. Fixed.
+5. **Document editor lost type-specific fields** (validity, credit-against)
+   when the document type was changed after opening the form. Fixed.
+6. **Google token client could hang forever** on a cancelled sign-in popup.
+   Fixed with a single pending-request promise.
+7. Issued documents could be re-saved through the data layer; issue now
+   validates customer, items and total before allocating a number.
+8. Service worker cache bumped to `v2` so installed copies update cleanly.
+
+### What still needs you (not a defect)
+
+- A free **Google OAuth Client ID** if you want Drive sync (10-minute setup
+  in INSTALL.md). Everything else works offline with no credentials.
+- Install on a real Windows 11 PC and Android phone using INSTALL.md
+  (sandbox testing used Chromium; install flows are browser-standard).
+
+### Asset integrity (SHA-256)
+
+```
+acd76dbfa182dcda34ff413e92437f2a2ad71647a8a0faf33b462e8ef7db45b4  assets/header-original.jpg
+07d621411ab30b7eb8b777aca1a88c363ac82512a2079c12084cc7c2714a35ef  assets/logo.png
+576b434fe1f4cd4397c30ad112917c8453018b81eb8f204aff0bd1a849844a13  assets/icons/icon-192.png
+9ca4cb9a95d334567cae4e26401f83c0a7da2d2d95747667b9e513669211c29d  assets/icons/icon-512.png (and maskable)
+```

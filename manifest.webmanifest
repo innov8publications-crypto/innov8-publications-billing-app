@@ -1,0 +1,19 @@
+{
+  "name": "INNOV8 BILLING — Innov8 Publications",
+  "short_name": "INNOV8 BILLING",
+  "description": "Offline-first invoicing and receipt management for Innov8 Publications, Accra, Ghana.",
+  "id": "./index.html",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#07a3b9",
+  "categories": ["business", "finance", "productivity"],
+  "lang": "en-GH",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
