@@ -1,5 +1,26 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.15 — Compact desktop document windows
+
+**Final compact-window correction, built on v1.0.14.** All six document
+windows — invoice, quotation and receipt creation/editing windows and the
+screens opened by **View** in the Invoices, Quotations and Receipts lists —
+are now slightly smaller and more compact on desktop, with consistent
+sizing: editing windows cap at 1180px wide, viewers at 960px wide, and both
+fit the viewport height with comfortable margins (at 1366×768 the windows
+measure 1180×704 and 960×704 instead of sprawling to ~1326×736 / 1040×736).
+Fields, previews and buttons stay readable — nothing is cramped — and on
+larger screens the widths hold at these balanced sizes. Everything v1.0.13
+and v1.0.14 established is preserved: split-screen editors with live
+preview and fixed bottom toolbar, viewers whose title/actions never move,
+no outer-window scrolling and no nested scrollbars, preview-only scrolling
+for long documents (now with a guaranteed minimum preview height so the
+correction-history panel can never crush the document). Mobile/Android
+layouts, list tables and View/Edit buttons, colours, fonts, branding,
+numbering, calculations, PDF templates, sharing/templates, Drive sync,
+IndexedDB (schema v1, no migration) and all permissions/business rules are
+unchanged.
+
 ## v1.0.14 — Desktop document viewer scrolling correction
 
 **Focused correction to the document windows.** v1.0.13 fixed the

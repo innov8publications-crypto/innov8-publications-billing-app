@@ -355,7 +355,7 @@ main {
    there is no scrolling window inside another scrolling window. */
 @media (min-width: 721px) {
   .modal.doc-split {
-    width: min(1340px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 2rem);
+    width: min(1180px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 4rem);
     overflow: hidden; display: flex; flex-direction: column; padding: 1rem 1.1rem;
   }
   .modal.doc-split .doc-split-head { flex: 0 0 auto; }
@@ -399,17 +399,19 @@ main {
    overflow the window). Mobile viewer rules are untouched. */
 @media (min-width: 721px) {
   .modal.viewer-modal {
-    width: min(1040px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 2rem);
+    width: min(960px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 4rem);
     overflow: hidden; display: flex; flex-direction: column;
   }
   .modal.viewer-modal .viewer-head { position: static; flex: 0 0 auto; }
   .modal.viewer-modal > .issued-warning { flex: 0 0 auto; }
   .modal.viewer-modal .viewer-scroll {
-    flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: hidden;
+    flex: 1 1 auto; min-height: 248px; max-height: none; overflow-x: hidden;
   }
   .modal.viewer-modal .internal-cost-panel { flex: 0 0 auto; }
+  /* Shrinkable (min-height 0) with its own bounded scroll, so a long
+     correction history yields space to the preview instead of crushing it. */
   .modal.viewer-modal .correction-history {
-    flex: 0 0 auto; max-height: 24dvh; overflow-y: auto; padding-right: .4rem;
+    flex: 0 1 auto; min-height: 0; max-height: 24dvh; overflow-y: auto; padding-right: .4rem;
   }
 }
 /* Preview-only fit-to-width scaling. The document sheet keeps its natural

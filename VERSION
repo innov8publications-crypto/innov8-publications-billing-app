@@ -1,4 +1,4 @@
-INNOV8 BILLING v1.0.14 — Desktop document viewer scrolling correction
+INNOV8 BILLING v1.0.15 — Compact desktop document windows
 Innov8 Publications, Accra, Ghana
 Offline-first PWA. Currency: GHS. VAT: not registered.
-Drop-in replacement for v1.0.13 — same IndexedDB database (schema v1), no fresh database required.
+Drop-in replacement for v1.0.14 — same IndexedDB database (schema v1), no fresh database required.
