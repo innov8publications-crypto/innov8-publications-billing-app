@@ -1,4 +1,4 @@
-INNOV8 BILLING v1.0.7 — Internal production/service cost & monthly summary
+INNOV8 BILLING v1.0.8 — Urgent Google Drive sync repair
 Innov8 Publications, Accra, Ghana
 Offline-first PWA. Currency: GHS. VAT: not registered.
-Drop-in replacement for v1.0.6 — same IndexedDB database (schema v1), no fresh database required.
+Drop-in replacement for v1.0.7 — same IndexedDB database (schema v1), no fresh database required.

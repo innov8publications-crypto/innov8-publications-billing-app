@@ -1,5 +1,55 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.8 — Urgent Google Drive sync repair
+
+**Root cause.** The pure snapshot merge was sound, but updating an existing
+Drive sync file sent the merged snapshot to the Drive *metadata* endpoint
+(`PATCH /drive/v3/files/{id}?uploadType=media`). Google treats that endpoint
+as a File-properties update, ignores the snapshot body and returns success
+without replacing the file content. So the phone merged locally (hence
+"1 conflict(s) resolved") but Drive kept the PC snapshot; the PC then
+downloaded its own unchanged snapshot and correctly reported "Synced OK".
+Records created on the phone never left the phone.
+
+**Fix (only `js/sync.js` changed).**
+
+- Existing sync files are now updated through the correct media endpoint
+  (`PATCH /upload/drive/v3/files/{id}?uploadType=media`), and every upload is
+  verified by reading the file back and comparing record sets before sync is
+  reported as successful. A silent no-op upload can no longer look like a
+  successful sync.
+- All candidate sync files in appData are listed deterministically
+  (most recently modified first), merged together before merging with the
+  local database, and the most recent becomes the canonical upload target —
+  so accidental duplicate sync files converge instead of stranding records.
+- Merge hardening: key-less rows are skipped instead of colliding; counters
+  still take the maximum `next` and are additionally advanced past any
+  issued document number already present in the merged set, so numbering can
+  never re-issue a number. Per-record newest-wins (updatedAt, then version,
+  then deviceId), tombstones, payment->invoice links and production-cost
+  fields/changes are preserved exactly as before. `applySnapshot` remains
+  additive puts-by-ID only — it never clears IndexedDB.
+- No changes to IndexedDB schema (still v1), sync snapshot schema (still v1),
+  OAuth scope/configuration, store logic, UI, or document templates.
+
+**Deployment / recovery (important).**
+Deploy v1.0.8 to the same GitHub Pages URL and hard-refresh (or close and
+reopen) on phone and PC so the v10 service-worker cache replaces v9. Do NOT
+wipe, reset, or import one device's backup over the other. With both
+devices' local data intact: run Sync now on the PHONE first (it holds the
+superset and latest production cost), then Sync now on the PC. The PC should
+then show all invoices/receipts/payments/customers and the updated INV-26-0001.
+Optionally export backups from both afterwards to confirm identical counts.
+If an upload-verification error ever appears, do not wipe anything — records
+remain safe locally; run Sync now again and note the exact message.
+
+Verified: unit 16/16 · Stage 1 17/17 · Navigation 26/26 · Stage 2 41/41 ·
+Layout: all pass · Correction editing 24/24 · Responsive 358 checks ·
+Finance 27 checks · new two-device sync suite 13 checks (exact PC-subset vs
+phone-superset divergence, both upload directions, convergence, payment
+links, counter safety, production-cost survival, idempotent re-sync).
+Service-worker cache moves v9 -> v10. Drop-in replacement for v1.0.7.
+
 ## v1.0.7 — Internal production/service cost & monthly summary
 
 A small internal-only enhancement. No customer document design, calculation,

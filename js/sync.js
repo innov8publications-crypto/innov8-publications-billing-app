@@ -45,14 +45,21 @@ export function mergeSnapshots(local, remote) {
     const localRows = local?.[store] || [];
     const remoteRows = remote?.[store] || [];
     const byId = new Map();
-    for (const r of localRows) byId.set(recordKey(r), r);
+    // Records without a key cannot be addressed safely; skip them rather
+    // than letting them collide under `undefined` and overwrite real rows.
+    for (const r of localRows) {
+      const key = recordKey(r);
+      if (key) byId.set(key, r);
+    }
     for (const r of remoteRows) {
-      const existing = byId.get(recordKey(r));
+      const key = recordKey(r);
+      if (!key) continue;
+      const existing = byId.get(key);
       if (!existing) {
-        byId.set(recordKey(r), r);
+        byId.set(key, r);
       } else if (JSON.stringify(existing) !== JSON.stringify(r)) {
         conflicts += 1;
-        if (isNewer(r, existing)) byId.set(recordKey(r), r);
+        if (isNewer(r, existing)) byId.set(key, r);
       }
     }
     merged[store] = [...byId.values()];
@@ -60,8 +67,22 @@ export function mergeSnapshots(local, remote) {
   // Counters: always take the maximum `next` — numbers must never re-issue.
   const counters = new Map();
   for (const r of [...(local?.counters || []), ...(remote?.counters || [])]) {
+    if (!r?.key) continue;
     const cur = counters.get(r.key);
     if (!cur || (r.next || 0) > (cur.next || 0)) counters.set(r.key, r);
+  }
+  // Defence in depth: never let a counter fall behind a document number
+  // that already exists in the merged set (e.g. a stale/missing counter
+  // record in one snapshot), so a future issue can never reuse a number.
+  for (const doc of merged.documents || []) {
+    if (doc.deleted || doc.status !== "issued" || !doc.number) continue;
+    const m = String(doc.number).match(/^([A-Z]+)-(\d{2})-(\d+)$/);
+    if (!m) continue;
+    const key = `${m[1]}-${m[2]}`;
+    const safeNext = Number(m[3]) + 1;
+    const cur = counters.get(key);
+    if (!cur) counters.set(key, { key, next: safeNext, updatedAt: doc.updatedAt || 0, deviceId: doc.deviceId || "" });
+    else if ((cur.next || 0) < safeNext) counters.set(key, { ...cur, next: safeNext });
   }
   merged.counters = [...counters.values()];
   // Settings: newest wins, same rule as records.
@@ -251,28 +272,96 @@ async function driveRequest(path, { method = "GET", body, contentType } = {}) {
   return res;
 }
 
-async function findSyncFile() {
+// The canonical sync file for this session. Set by listSyncFiles() to the
+// most recently modified candidate, so all devices converge on one file
+// even if earlier versions accidentally created duplicates in appData.
+let activeSyncFileId = null;
+
+async function listSyncFiles() {
   const q = encodeURIComponent(`name = '${SYNC_FILE_NAME}' and trashed = false`);
-  const res = await driveRequest(`/files?q=${q}&spaces=appDataFolder&fields=files(id,name,modifiedTime,version)`);
+  const res = await driveRequest(
+    `/files?q=${q}&spaces=appDataFolder&pageSize=100&fields=files(id,name,modifiedTime,version)`,
+  );
   const data = await res.json();
-  return data.files?.[0] || null;
+  const files = [...(data.files || [])].sort((a, b) => {
+    const byTime = (Date.parse(b.modifiedTime || "") || 0) - (Date.parse(a.modifiedTime || "") || 0);
+    return byTime !== 0 ? byTime : String(a.id).localeCompare(String(b.id));
+  });
+  activeSyncFileId = files[0]?.id || null;
+  return files;
 }
 
-export async function driveDownload() {
-  const file = await findSyncFile();
-  if (!file) return null;
-  const res = await driveRequest(`/files/${file.id}?alt=media`);
+async function downloadSyncFileById(fileId) {
+  const res = await driveRequest(`/files/${encodeURIComponent(fileId)}?alt=media`);
   return res.json();
 }
 
-export async function driveUpload(snapshot) {
-  const file = await findSyncFile();
-  const blob = new Blob([JSON.stringify(snapshot)], { type: "application/json" });
-  if (file) {
-    const res = await driveRequest(`/files/${file.id}?uploadType=media`, { method: "PATCH", body: blob, contentType: "application/json" });
-    await res.arrayBuffer();
-    return file.id;
+export async function driveDownload() {
+  const files = await listSyncFiles();
+  if (!files.length) return null;
+  // Merge EVERY candidate snapshot: if an older duplicate file holds records
+  // that never reached the canonical file, they are recovered here instead
+  // of being silently abandoned. Per-record newest-wins still applies.
+  let combined = null;
+  for (const file of files) {
+    const snapshot = await downloadSyncFileById(file.id);
+    combined = combined ? mergeSnapshots(combined, snapshot).merged : snapshot;
   }
+  return combined;
+}
+
+async function uploadFileContent(fileId, snapshot) {
+  const token = await ensureToken();
+  const blob = new Blob([JSON.stringify(snapshot)], { type: "application/json" });
+  // Media replacement MUST use the /upload/ endpoint. The metadata endpoint
+  // (/drive/v3/files/{id}) treats the body as File properties, ignores the
+  // snapshot fields and returns success WITHOUT changing file content —
+  // that silent no-op is what previously stranded one device's records.
+  const res = await fetch(
+    `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: blob,
+    },
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Drive upload failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+  await res.arrayBuffer().catch(() => null);
+}
+
+function sameRecordSets(a, b) {
+  if (!a || !b) return false;
+  for (const store of ["customers", "documents", "payments", "counters"]) {
+    const toMap = (rows) => new Map((rows || []).filter((r) => recordKey(r)).map((r) => [recordKey(r), JSON.stringify(r)]));
+    const ma = toMap(a[store]);
+    const mb = toMap(b[store]);
+    if (ma.size !== mb.size) return false;
+    for (const [key, value] of ma) if (mb.get(key) !== value) return false;
+  }
+  return JSON.stringify(a.settings || null) === JSON.stringify(b.settings || null);
+}
+
+async function verifyUploadedSnapshot(fileId, expected) {
+  const readBack = await downloadSyncFileById(fileId);
+  if (!sameRecordSets(expected, readBack)) {
+    throw new Error(
+      "Google Drive upload could not be verified after writing. Your records are safe on this device — run Sync now again before relying on another device.",
+    );
+  }
+}
+
+export async function driveUpload(snapshot) {
+  const fileId = activeSyncFileId || (await listSyncFiles())[0]?.id || null;
+  if (fileId) {
+    await uploadFileContent(fileId, snapshot);
+    activeSyncFileId = fileId;
+    await verifyUploadedSnapshot(fileId, snapshot);
+    return fileId;
+  }
+  const blob = new Blob([JSON.stringify(snapshot)], { type: "application/json" });
   const metadata = { name: SYNC_FILE_NAME, parents: ["appDataFolder"] };
   const form = new FormData();
   form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
@@ -285,6 +374,8 @@ export async function driveUpload(snapshot) {
   });
   if (!res.ok) throw new Error(`Drive upload failed (${res.status}).`);
   const data = await res.json();
+  activeSyncFileId = data.id;
+  await verifyUploadedSnapshot(data.id, snapshot);
   return data.id;
 }
 
@@ -304,9 +395,11 @@ export async function syncNow({ force = false } = {}) {
   const { merged, conflicts } = remote
     ? mergeSnapshots(local, remote)
     : { merged: local, conflicts: 0 };
-  // Write merged state locally only when the merge brought something new in.
+  // Always apply the merged snapshot locally. applySnapshot only puts
+  // records by ID (it never clears the database), so this is additive and
+  // idempotent: the local database converges to the union of both devices.
   const changed = remote && JSON.stringify(merged) !== JSON.stringify(local);
-  if (changed) await applySnapshot(merged, deviceId);
+  if (remote) await applySnapshot(merged, deviceId);
   const pushed = await driveUpload(merged);
   const meta = await (await import("./db.js")).getById("syncMeta", "app").catch(() => null);
   await put("syncMeta", {

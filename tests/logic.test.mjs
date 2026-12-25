@@ -144,3 +144,62 @@ test("mergeSnapshots carries internal production cost fields with the document",
   assert.equal(merged.documents[0].productionCost, 2345.67);
   assert.equal(merged.documents[0].productionCostDate, "2026-06-15");
 });
+
+test("mergeSnapshots exact divergence: PC subset + phone superset converge both ways", () => {
+  const inv1Pc = { id: "doc-inv1", type: "invoice", number: "INV-26-0001", status: "issued", productionCost: 0, productionCostDate: "", updatedAt: 1000, version: 2, deviceId: "pc" };
+  const inv1Phone = { ...inv1Pc, productionCost: 2345.67, productionCostDate: "2026-12-20", updatedAt: 2000, version: 3, deviceId: "phone" };
+  const inv2 = { id: "doc-inv2", type: "invoice", number: "INV-26-0002", status: "issued", customerId: "c2", updatedAt: 3000, version: 2, deviceId: "phone" };
+  const inv3 = { id: "doc-inv3", type: "invoice", number: "INV-26-0003", status: "issued", customerId: "c3", updatedAt: 4000, version: 2, deviceId: "phone" };
+  const pc = { customers: [{ id: "c1", name: "One", updatedAt: 1000, version: 2, deviceId: "pc" }],
+    documents: [inv1Pc], payments: [{ id: "p1", documentId: "doc-inv1", documentNumber: "INV-26-0001", amount: 100, updatedAt: 1100, version: 1, deviceId: "pc" }],
+    counters: [{ key: "INV-26", next: 2 }], settings: null };
+  const phone = { customers: [{ id: "c1", name: "One Ltd", updatedAt: 2000, version: 3, deviceId: "phone" },
+      { id: "c2", name: "Two", updatedAt: 3000, version: 1, deviceId: "phone" },
+      { id: "c3", name: "Three", updatedAt: 4000, version: 1, deviceId: "phone" }],
+    documents: [inv1Phone, inv2, inv3],
+    payments: [{ id: "p2", documentId: "doc-inv2", documentNumber: "INV-26-0002", amount: 200, updatedAt: 3100, version: 1, deviceId: "phone" },
+               { id: "p3", documentId: "doc-inv3", documentNumber: "INV-26-0003", amount: 300, updatedAt: 4100, version: 1, deviceId: "phone" },
+               pc.payments[0]],
+    counters: [{ key: "INV-26", next: 4 }], settings: null };
+
+  for (const [a, b] of [[pc, phone], [phone, pc]]) {
+    const { merged } = mergeSnapshots(a, b);
+    assert.deepEqual(merged.documents.map((d) => d.id).sort(), ["doc-inv1", "doc-inv2", "doc-inv3"]);
+    assert.deepEqual(merged.customers.map((c) => c.id).sort(), ["c1", "c2", "c3"]);
+    assert.deepEqual(merged.payments.map((x) => x.documentNumber).sort(), ["INV-26-0001", "INV-26-0002", "INV-26-0003"]);
+    const inv1 = merged.documents.find((d) => d.id === "doc-inv1");
+    assert.equal(inv1.version, 3);
+    assert.equal(inv1.productionCost, 2345.67);
+    assert.equal(inv1.productionCostDate, "2026-12-20");
+    assert.equal(merged.counters.find((c) => c.key === "INV-26").next, 4);
+  }
+
+  // Idempotent: merging the converged set with either side again changes nothing.
+  const { merged } = mergeSnapshots(pc, phone);
+  const ids = (snap) => ["customers", "documents", "payments"].map((s) => snap[s].map((r) => r.id).sort().join(",")).join("|");
+  assert.equal(ids(mergeSnapshots(merged, pc).merged), ids(merged));
+  assert.equal(ids(mergeSnapshots(merged, phone).merged), ids(merged));
+  assert.equal(mergeSnapshots(merged, merged).merged.documents.length, 3);
+});
+
+test("mergeSnapshots counter never falls behind an existing issued number", () => {
+  const local = { customers: [], payments: [], counters: [{ key: "INV-26", next: 2 }], settings: null,
+    documents: [{ id: "a", type: "invoice", number: "INV-26-0003", status: "issued", updatedAt: 10, version: 1, deviceId: "A" }] };
+  const remote = { customers: [], payments: [], counters: [], settings: null,
+    documents: [{ id: "b", type: "receipt", number: "RCP-26-0007", status: "issued", updatedAt: 10, version: 1, deviceId: "B" }] };
+  const { merged } = mergeSnapshots(local, remote);
+  assert.equal(merged.counters.find((c) => c.key === "INV-26").next, 4);
+  assert.equal(merged.counters.find((c) => c.key === "RCP-26").next, 8);
+});
+
+test("mergeSnapshots tombstone for one record never drops unrelated records", () => {
+  const local = { customers: [], payments: [], counters: [], settings: null, documents: [
+    { id: "keep", type: "invoice", number: "INV-26-0002", status: "issued", updatedAt: 100, version: 1, deviceId: "A" },
+    { id: "gone", type: "invoice", number: "INV-26-0001", status: "issued", updatedAt: 100, version: 1, deviceId: "A" }] };
+  const remote = { customers: [], payments: [], counters: [], settings: null, documents: [
+    { id: "gone", type: "invoice", number: "INV-26-0001", status: "issued", deleted: true, updatedAt: 200, version: 2, deviceId: "B" }] };
+  const { merged } = mergeSnapshots(local, remote);
+  assert.equal(merged.documents.length, 2);
+  assert.equal(merged.documents.find((d) => d.id === "gone").deleted, true);
+  assert.equal(merged.documents.find((d) => d.id === "keep").deleted, undefined);
+});
