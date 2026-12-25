@@ -1,5 +1,39 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.10 — Desktop fixed sidebar navigation
+
+**Problem.** On desktop the horizontal navigation row was sticky under the
+top bar, so dashboard cards/text could slide underneath it while scrolling.
+
+**Fix (desktop/PC only, `>720px`).**
+
+- The brand block and the six nav items (Dashboard, Invoices, Quotations,
+  Receipts, Customers, Settings) now form a **fixed left sidebar** with a
+  vertical menu. The sidebar does not scroll with the page.
+- The sticky horizontal nav bar is removed on desktop (nav `position:
+  static` inside the rail; same labels, colours, active gradient and
+  `data-action="nav"` behaviour).
+- The workspace is offset by the sidebar width (228–264px) plus padding, so
+  main cards/text always sit beside the rail — never underneath it — at
+  every scroll position. The sync pill moves under the brand block inside
+  the rail.
+- **Mobile/Android is unchanged:** below 721px the sidebar wrapper is
+  transparent (`display: contents`), keeping the existing sticky top bar
+  and 3×2 nav grid exactly as before.
+- Print/PDF output is unchanged (the whole app frame, including the
+  sidebar, is hidden in print).
+
+No changes to business logic, IndexedDB schema (v1), records/settings,
+Google Drive sync, or document generation. Only `index.html` framing and
+`css/app.css` layout rules changed (plus this note, VERSION, cache bump).
+
+Verified: new `tests/e2e-desktop-nav.py` at 800/1024/1280/1440/1920px —
+fixed rail, vertical nav, workspace clear of the sidebar at top/mid/maximum
+scroll, nav + active state work, print hides the sidebar, mobile layout
+unchanged; full regression (unit 17/17, Stage 1/2, Navigation, Layout,
+Correction editing, Responsive, Finance, two-device sync) all pass.
+Service-worker cache v11 -> v12. Drop-in replacement for v1.0.9.
+
 ## v1.0.9 — “Sync now” sign-in repair (no credential changes)
 
 **Investigation.** v1.0.8 did not change OAuth initialisation, scopes, or how

@@ -12,33 +12,39 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <img src="assets/logo.png" alt="Innov8 Publications logo">
-      <div>
-        <strong>INNOV8 BILLING</strong>
-        <span>Innov8 Publications · Accra, Ghana</span>
-      </div>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <header class="topbar">
+        <div class="brand">
+          <img src="assets/logo.png" alt="Innov8 Publications logo">
+          <div>
+            <strong>INNOV8 BILLING</strong>
+            <span>Innov8 Publications · Accra, Ghana</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span id="sync-pill" class="sync-pill local">● Starting…</span>
+        </div>
+      </header>
+
+      <nav class="mainnav" aria-label="Main">
+        <button class="nav-btn active" data-action="nav" data-view="dashboard">Dashboard</button>
+        <button class="nav-btn" data-action="nav" data-view="invoices">Invoices</button>
+        <button class="nav-btn" data-action="nav" data-view="quotations">Quotations</button>
+        <button class="nav-btn" data-action="nav" data-view="receipts">Receipts</button>
+        <button class="nav-btn" data-action="nav" data-view="customers">Customers</button>
+        <button class="nav-btn" data-action="nav" data-view="settings">Settings</button>
+      </nav>
+    </aside>
+
+    <div class="workspace">
+      <main id="view"></main>
+
+      <footer class="app-footer">
+        <span>INNOV8 BILLING · Offline-first · Data stored on this device (IndexedDB) · Currency GHS · VAT not registered</span>
+      </footer>
     </div>
-    <div class="topbar-right">
-      <span id="sync-pill" class="sync-pill local">● Starting…</span>
-    </div>
-  </header>
-
-  <nav class="mainnav" aria-label="Main">
-    <button class="nav-btn active" data-action="nav" data-view="dashboard">Dashboard</button>
-    <button class="nav-btn" data-action="nav" data-view="invoices">Invoices</button>
-    <button class="nav-btn" data-action="nav" data-view="quotations">Quotations</button>
-    <button class="nav-btn" data-action="nav" data-view="receipts">Receipts</button>
-    <button class="nav-btn" data-action="nav" data-view="customers">Customers</button>
-    <button class="nav-btn" data-action="nav" data-view="settings">Settings</button>
-  </nav>
-
-  <main id="view"></main>
-
-  <footer class="app-footer">
-    <span>INNOV8 BILLING · Offline-first · Data stored on this device (IndexedDB) · Currency GHS · VAT not registered</span>
-  </footer>
+  </div>
 
   <div id="modal-root"></div>
   <div id="toasts" aria-live="polite"></div>

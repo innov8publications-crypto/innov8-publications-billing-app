@@ -74,6 +74,14 @@ input, select, textarea { font: inherit; }
 .sync-pill.offline { background: #fdf3e0; color: var(--warn); }
 .sync-pill.synced { background: var(--green-light); color: var(--green-dark); }
 
+/* App frame. On mobile the sidebar wrapper is transparent (display:contents),
+   so the top bar and horizontal nav keep exactly their existing behaviour.
+   The desktop media query below turns .sidebar into a fixed left rail and
+   offsets .workspace so content can never slide underneath it. */
+.app-layout { display: block; }
+.sidebar { display: contents; }
+.workspace { display: block; min-width: 0; }
+
 .mainnav {
   display: flex; gap: .4rem; padding: .6rem .75rem; overflow-x: auto;
   position: sticky; top: 64px; z-index: 19;
@@ -87,6 +95,42 @@ input, select, textarea { font: inherit; }
 .nav-btn.active {
   background: linear-gradient(180deg, #12b2c8, #07a3b9); color: #fff; border-color: #07a3b9;
   box-shadow: 0 6px 16px rgba(7, 163, 185, .25);
+}
+
+/* Desktop/PC layout only (>720px): the brand block and nav become a fixed
+   left sidebar with a vertical menu. The sidebar does not scroll with the
+   page; .workspace is offset by the sidebar width (plus padding), so the
+   main cards/text always sit beside the rail — never underneath it — at
+   any scroll position. Mobile (<721px) is untouched by these rules. */
+@media (min-width: 721px) {
+  :root { --sidebar-width: clamp(228px, 24vw, 264px); }
+  .sidebar {
+    position: fixed; inset: 0 auto 0 0; width: var(--sidebar-width); height: 100dvh; z-index: 30;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: rgba(255, 255, 255, .97); border-right: 1px solid var(--border);
+    box-shadow: 4px 0 18px rgba(30, 43, 54, .06);
+  }
+  .workspace {
+    margin-left: var(--sidebar-width); min-width: 0;
+    padding-inline: clamp(.85rem, 2vw, 1.5rem); box-sizing: border-box;
+  }
+  .topbar {
+    position: static; flex: 0 0 auto; flex-direction: column; align-items: stretch;
+    justify-content: flex-start; min-height: 0; padding: 1rem 1rem .85rem;
+    background: transparent; box-shadow: none; border-bottom: 1px solid #edf3ef;
+  }
+  .brand { flex-direction: column; align-items: flex-start; gap: .55rem; }
+  .brand img { height: 50px; }
+  .brand span { white-space: normal; }
+  .topbar-right { width: 100%; margin-top: .8rem; }
+  .sync-pill { display: block; width: 100%; text-align: center; }
+  .mainnav {
+    position: static; flex: 1 1 auto; min-height: 0; top: auto; z-index: auto;
+    display: flex; flex-direction: column; gap: .45rem;
+    padding: 1rem; overflow-y: auto; overflow-x: hidden;
+  }
+  .nav-btn { width: 100%; min-height: 50px; padding: .8rem 1rem; text-align: left; }
+  .nav-btn:hover { transform: none; }
 }
 
 /* White workspace: generously rounded, softly shadowed. */
@@ -357,7 +401,7 @@ main {
 @media print {
   @page { size: A4; margin: 10mm; }
   body { background: #fff; }
-  .topbar, .mainnav, main, .app-footer, #modal-root, #toasts { display: none !important; }
+  .app-layout, .sidebar, .workspace, .topbar, .mainnav, main, .app-footer, #modal-root, #toasts { display: none !important; }
   #print-root { display: block !important; }
   .doc-page { width: 100%; padding: 0; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
