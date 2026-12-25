@@ -4,7 +4,7 @@
 
 import { tx, getAll, getById, put } from "./db.js";
 import { DOC_TYPES, counterKey, formatNumber, labelFor } from "./core/numbering.js";
-import { docTotals, round2, balanceOf, todayISO } from "./core/money.js";
+import { docTotals, round2, balanceOf, todayISO, normalizeProductionCost } from "./core/money.js";
 
 export function uid() {
   if (crypto?.randomUUID) return crypto.randomUUID();
@@ -124,7 +124,34 @@ export function blankDocument(type = "invoice") {
     creditAgainst: "",
     sourceDocId: "",
     paymentId: "",
+    productionCost: 0,
+    productionCostDate: "",
     createdAt: Date.now(),
+  };
+}
+
+/**
+ * Internal production/service cost fields for a document record.
+ * Only invoices/pro-formas carry a cost. Undefined input preserves the
+ * stored cost (internal callers that don't touch costing); an explicitly
+ * supplied blank/zero clears it. A changed positive amount is stamped
+ * with today's date — the month the monthly summary counts it in.
+ */
+function productionCostFields(existing, data, type) {
+  const previousCost = round2(Number(existing?.productionCost || 0));
+  const previousDate = existing?.productionCostDate || "";
+  if (type !== "invoice" && type !== "proforma") {
+    return { productionCost: 0, productionCostDate: "" };
+  }
+  if (data.productionCost === undefined) {
+    return { productionCost: previousCost, productionCostDate: previousDate };
+  }
+  const cost = normalizeProductionCost(data.productionCost);
+  return {
+    productionCost: cost,
+    productionCostDate: cost > 0
+      ? (cost === previousCost && previousDate ? previousDate : todayISO())
+      : "",
   };
 }
 
@@ -155,6 +182,7 @@ export async function saveDocument(data, deviceId) {
     number: existing?.number || "",
     createdAt: existing?.createdAt || Date.now(),
     deleted: false,
+    ...productionCostFields(existing, data, data.type),
   };
   // Freeze customer snapshot at issue time (or refresh while still draft).
   if (data.customerId && record.status === "draft") {
@@ -203,6 +231,30 @@ export async function deleteDocument(id, deviceId) {
   record.deleted = true;
   touch(record, deviceId);
   await put("documents", record);
+}
+
+/**
+ * Record or update the single internal production/service cost on an
+ * invoice/pro-forma, independently of payments and customer corrections.
+ * Storing one amount per document means instalment payments can never
+ * multiply the cost, and updating replaces (never adds to) the old amount.
+ * Returns { record, changed }.
+ */
+export async function setDocumentProductionCost(id, value, deviceId) {
+  const doc = await getById("documents", id);
+  if (!doc || doc.deleted) throw new Error("Document not found.");
+  if (doc.type !== "invoice" && doc.type !== "proforma") {
+    throw new Error("Production/Service Cost can only be recorded against an invoice or pro-forma invoice.");
+  }
+  const cost = normalizeProductionCost(value);
+  if (cost === round2(Number(doc.productionCost || 0))) {
+    return { record: doc, changed: false };
+  }
+  doc.productionCost = cost;
+  doc.productionCostDate = cost > 0 ? todayISO() : "";
+  touch(doc, deviceId);
+  await put("documents", doc);
+  return { record: doc, changed: true };
 }
 
 /** Document types that may be corrected after issue (ordinary admin fixes). */

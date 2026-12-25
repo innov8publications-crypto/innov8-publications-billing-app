@@ -5,13 +5,13 @@
 import {
   getDeviceId, getSettings, saveSettings, listCustomers, saveCustomer, deleteCustomer,
   listDocuments, saveDocument, issueDocument, deleteDocument, blankDocument, peekNextNumber,
-  saveIssuedEdit, EDITABLE_ISSUED_TYPES,
+  saveIssuedEdit, setDocumentProductionCost, EDITABLE_ISSUED_TYPES,
   listPayments, recordPayment, deletePayment, documentTotal, paidForDocument,
   creditsForDocument, outstandingFor, PAYMENT_METHODS, loadSampleData, wipeAllData,
 } from "./store.js";
 import { DOC_TYPES, DOC_TYPE_ORDER, labelFor } from "./core/numbering.js";
 import {
-  fmtMoney, fmtGHS, fmtDate, docTotals, paymentStatus, PAYMENT_STATUS_LABEL, todayISO, addDays, round2,
+  fmtMoney, fmtGHS, fmtDate, docTotals, paymentStatus, PAYMENT_STATUS_LABEL, todayISO, addDays, round2, monthlyFinancialSummary,
 } from "./core/money.js";
 import { renderDocumentHTML, escapeHtml } from "./docTemplate.js";
 import { printDocument, downloadPdf } from "./pdf.js";
@@ -30,6 +30,7 @@ const state = {
   quotSearch: "",
   receiptSearch: "",
   custSearch: "",
+  financialMonth: "",
   sync: null,
   modal: null, // { kind, payload }
 };
@@ -109,6 +110,10 @@ function viewDashboard() {
   const outstanding = round2(issuedPayable.reduce((s, d) => s + outstandingFor(d, state.payments, state.documents), 0));
   const monthPayments = state.payments.filter((p) => p.date?.startsWith(month));
   const receivedMonth = round2(monthPayments.reduce((s, p) => s + p.amount, 0));
+  const selectedMonth = /^\d{4}-\d{2}$/.test(state.financialMonth || "") ? state.financialMonth : month;
+  const finance = monthlyFinancialSummary(state.payments, state.documents, selectedMonth);
+  const financeMonthLabel = new Date(`${selectedMonth}-02T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const financeStatusClass = finance.status === "Profitable" ? "paid" : finance.status === "Loss" ? "unpaid" : "draft";
   const recent = [...state.documents]
     .sort((a, b) => String(b.updatedAt || b.date || "").localeCompare(String(a.updatedAt || a.date || "")))
     .slice(0, 6);
@@ -155,6 +160,21 @@ function viewDashboard() {
       <strong class="stat-value">${s.value}</strong>
       <span class="muted">${s.sub}</span>
     </div>`).join("")}
+  </section>
+
+  <section class="panel finance-panel" aria-label="Monthly Financial Summary">
+    <div class="panel-head finance-head">
+      <div>
+        <h2>Monthly Financial Summary</h2>
+        <p class="muted finance-note">Estimated cash surplus/deficit for ${financeMonthLabel}: payments received in the month minus production/service costs recorded in the month. This is not formal accounting profit.</p>
+      </div>
+      <label class="finance-month">Month <input id="financial-month" type="month" value="${selectedMonth}"></label>
+    </div>
+    <div class="finance-grid">
+      <div class="finance-item"><span class="finance-label">Payments received</span><strong class="finance-value">${fmtGHS(finance.paymentsReceived)}</strong></div>
+      <div class="finance-item"><span class="finance-label">Total production/service costs</span><strong class="finance-value">${fmtGHS(finance.productionCosts)}</strong></div>
+      <div class="finance-item"><span class="finance-label">Estimated profit/loss</span><strong class="finance-value">${fmtGHS(finance.estimatedProfitLoss)}</strong><span class="pill ${financeStatusClass}">${finance.status}</span></div>
+    </div>
   </section>
 
   <section class="panel">
@@ -491,6 +511,7 @@ async function documentEditor(docInput = null) {
         ` : `<label>Customer * <select name="customerId" required><option value="">— select —</option>${customerOptions}</select></label>`}
         <label>Date <input name="date" type="date" required value="${doc.date}"></label>
         <label>Due date <input name="dueDate" type="date" value="${doc.dueDate || ""}"></label>
+        <label id="production-cost-field" hidden>Production/Service Cost (GH₵) <span class="muted">(internal only — never printed)</span> <input name="productionCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="${doc.productionCost ? escapeHtml(doc.productionCost) : ""}"></label>
         <label id="valid-days-field" hidden>Valid for (days) <input name="validDays" type="number" min="1" value="${doc.validDays || state.settings.quotationValidityDays || 5}"></label>
         <label id="credit-against-field" hidden>Credit against (invoice / pro-forma)<select name="creditAgainst" id="credit-against-select"><option value="">— none —</option>${creditOptions}</select></label>
       </div>
@@ -526,6 +547,7 @@ async function documentEditor(docInput = null) {
     const type = form.type.value;
     $("#valid-days-field").hidden = type !== "quotation";
     $("#credit-against-field").hidden = type !== "creditNote" || isIssuedEdit;
+    $("#production-cost-field").hidden = !(type === "invoice" || type === "proforma") || isIssuedEdit;
     if (!isEdit) {
       const n = await peekNextNumber(type, form.date.value).catch(() => "");
       const label = $("#next-number-label");
@@ -595,6 +617,7 @@ async function documentEditor(docInput = null) {
         dueDate: f.get("dueDate"),
         validDays: Number(f.get("validDays")) || (state.settings.quotationValidityDays || 5),
         creditAgainst: f.get("creditAgainst") || "",
+        productionCost: f.get("productionCost"),
         items,
         discountPct: Number(f.get("discountPct")) || 0,
         notes: f.get("notes"),
@@ -662,6 +685,7 @@ async function documentViewer(id) {
   const canEdit = doc.status === "draft" || (doc.status === "issued" && EDITABLE_ISSUED_TYPES.includes(doc.type));
   const overpaid = payable && doc.status === "issued" && paid > documentTotal(doc) + 0.005;
   const corrections = doc.corrections || [];
+  const hasInternalCost = doc.type === "invoice" || doc.type === "proforma";
   openModal(`
     <div class="viewer-head">
       <h2>${escapeHtml(doc.number || "Draft")} — ${labelFor(doc.type)}</h2>
@@ -677,6 +701,14 @@ async function documentViewer(id) {
     </div>
     ${overpaid ? `<p class="issued-warning">Payments of GH₵ ${fmtMoney(paid)} exceed this document's total of GH₵ ${fmtMoney(documentTotal(doc))} by GH₵ ${fmtMoney(paid - documentTotal(doc))}. Payment and receipt records are preserved; consider issuing a credit note or refund.</p>` : ""}
     <div class="viewer-scroll doc-preview"><div class="doc-preview-scale"><div class="doc-preview-inner">${html}</div></div></div>
+    ${hasInternalCost ? `
+    <section class="internal-cost-panel">
+      <div>
+        <h3>Internal only</h3>
+        <p>Production/Service Cost: <strong>${fmtGHS(doc.productionCost || 0)}</strong>${doc.productionCostDate ? ` · recorded ${fmtDate(doc.productionCostDate)}` : " · Not recorded"}<br><span class="muted">Never shown on customer documents, prints or PDFs.</span></p>
+      </div>
+      <button class="btn" data-action="edit-production-cost" data-id="${doc.id}">Record/Edit cost</button>
+    </section>` : ""}
     ${corrections.length ? `
     <section class="correction-history">
       <h3>Correction history (${corrections.length})</h3>
@@ -691,6 +723,36 @@ async function documentViewer(id) {
   const logo = $(".doc-preview-inner .doc-logo img");
   if (logo && !logo.complete) logo.addEventListener("load", fitDocumentPreview, { once: true });
   requestAnimationFrame(fitDocumentPreview);
+}
+
+async function productionCostForm(id) {
+  const doc = state.documents.find((d) => d.id === id);
+  if (!doc) return;
+  if (doc.type !== "invoice" && doc.type !== "proforma") {
+    toast("Production/Service Cost can only be recorded against an invoice or pro-forma invoice.", "error");
+    return;
+  }
+  openModal(`
+    <h2>Internal production/service cost</h2>
+    <p class="muted">${escapeHtml(doc.number || "Draft")} — ${escapeHtml(doc.customerSnapshot?.name || "")}. Internal only: this amount is never shown on customer documents, prints or PDFs, and recording instalment payments never changes it.</p>
+    <form id="production-cost-form" class="form">
+      <label>Production/Service Cost (GH₵) <input name="productionCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="${doc.productionCost ? escapeHtml(doc.productionCost) : ""}"></label>
+      <p class="muted small">Leave blank or enter 0 to clear the recorded cost. Updating the amount replaces the previous figure — it is counted once, in the month it is saved.</p>
+      <div class="actions"><button class="btn" type="button" data-action="modal-close">Cancel</button>
+      <button class="btn primary" type="submit">Save cost</button></div>
+    </form>`);
+  $("#production-cost-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try {
+      const result = await setDocumentProductionCost(id, f.get("productionCost"), state.deviceId);
+      closeModal();
+      await refreshData();
+      render();
+      toast(result.changed ? "Internal production cost saved." : "Production cost unchanged.");
+      await documentViewer(id);
+    } catch (err) { toast(err.message, "error"); }
+  });
 }
 
 async function paymentForm(prefillDocId = "") {
@@ -790,6 +852,10 @@ function renderListAndRefocus(input) {
 }
 
 function bindViewEvents() {
+  const financialMonth = $("#financial-month");
+  if (financialMonth) {
+    financialMonth.addEventListener("change", () => { state.financialMonth = financialMonth.value; render(); });
+  }
   const form = $("#settings-form");
   if (form) {
     form.addEventListener("submit", async (e) => {
@@ -870,6 +936,7 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "open-document": documentViewer(id); break;
+    case "edit-production-cost": productionCostForm(id); break;
     case "issue-document": {
       try {
         const issued = await issueDocument(id, state.deviceId);

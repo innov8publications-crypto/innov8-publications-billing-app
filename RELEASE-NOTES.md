@@ -1,5 +1,42 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.7 — Internal production/service cost & monthly summary
+
+A small internal-only enhancement. No customer document design, calculation,
+numbering, payment handling, authentication or OAuth behaviour changes.
+
+- Each invoice/pro-forma job can carry ONE internal Production/Service Cost
+  (GHS). It can be entered when the document is created/saved as a draft, and
+  recorded or updated later from the document viewer's "Internal only"
+  panel — independently of customer payments and corrections. Blank or zero
+  means no cost recorded.
+- The amount is stored once on the job record (`productionCost`,
+  `productionCostDate`). Instalment payments never multiply it; updating it
+  replaces the previous figure and counts it in the month it was last saved.
+- Dashboard adds **Monthly Financial Summary** with a month selector:
+  payments received in the selected month, production/service costs recorded
+  in that month, and the estimated profit/loss (Profitable / Break-even /
+  Loss). It is labelled an estimated cash surplus/deficit, not formal
+  accounting profit. No budgets, expense categories or accounting module.
+- Strict separation: the cost lives outside the print/PDF document sheet and
+  `js/docTemplate.js` is byte-for-byte unchanged, so invoices, receipts,
+  quotations, pro-formas and credit notes never show internal costs,
+  expenditure or profit figures in preview, print or downloaded PDFs.
+- Storage: no IndexedDB migration was required — the `innov8-billing`
+  database (schema v1) stores schemaless records, so the two optional fields
+  are purely additive and existing records without them read as 0 / not
+  recorded. Google Drive sync and JSON backup snapshots already carry whole
+  document records, so the cost fields travel with the job (`sync.js` and
+  the snapshot schema are unchanged). Offline behaviour is unchanged.
+- Drop-in replacement for v1.0.6; existing customers/documents/payments open
+  intact. Service-worker cache moves v8 -> v9.
+
+Verified: unit 13/13 · Stage 1 17/17 · Navigation 26/26 · Stage 2 41/41 ·
+Layout: all pass · Correction editing 24/24 · Responsive 358 checks ·
+Finance suite 27 checks (single-cost/instalments/update/blank clearing,
+monthly totals and statuses, print + PDF separation for all document types,
+backup/sync payload, offline reload and 360px dashboard).
+
 ## v1.0.6 — Mobile responsiveness refinement
 
 On screens up to 720px wide the app now presents itself as a native-feeling

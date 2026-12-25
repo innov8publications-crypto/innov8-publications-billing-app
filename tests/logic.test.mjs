@@ -1,7 +1,7 @@
 // Unit tests for the pure domain logic (run: node --test tests/)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { round2, parseMoney, fmtMoney, docTotals, balanceOf, paymentStatus, isOverpayment, addDays, fmtDate } from "../js/core/money.js";
+import { round2, parseMoney, fmtMoney, docTotals, balanceOf, paymentStatus, isOverpayment, addDays, fmtDate, normalizeProductionCost, monthlyFinancialSummary } from "../js/core/money.js";
 import { formatNumber, counterKey, yearCode, prefixFor } from "../js/core/numbering.js";
 import { mergeSnapshots } from "../js/sync.js";
 
@@ -92,4 +92,55 @@ test("mergeSnapshots: local newer edit beats older remote copy", () => {
   const remote = { customers: [{ id: "c1", name: "Stale", updatedAt: 200, version: 2, deviceId: "B" }], documents: [], payments: [], counters: [], settings: null };
   const { merged } = mergeSnapshots(local, remote);
   assert.equal(merged.customers[0].name, "Local edit");
+});
+
+test("normalizeProductionCost: blank/zero allowed, negatives rejected", () => {
+  assert.equal(normalizeProductionCost(""), 0);
+  assert.equal(normalizeProductionCost(undefined), 0);
+  assert.equal(normalizeProductionCost(null), 0);
+  assert.equal(normalizeProductionCost("1234.5"), 1234.5);
+  assert.throws(() => normalizeProductionCost(-1), /zero or more/);
+  assert.throws(() => normalizeProductionCost("abc"), /zero or more/);
+});
+
+test("monthlyFinancialSummary: cash-based payments minus costs recorded in month", () => {
+  const docs = [
+    { id: "inv1", type: "invoice", productionCost: 1000, productionCostDate: "2026-06-10" },
+    { id: "inv2", type: "invoice", productionCost: 500, productionCostDate: "2026-07-02" },
+    { id: "inv3", type: "proforma", productionCost: 250, productionCostDate: "2026-06-20" },
+    { id: "inv4", type: "invoice", productionCost: 0, productionCostDate: "" },
+    { id: "inv5", type: "invoice", productionCost: 999, productionCostDate: "2026-06-05", deleted: true },
+    { id: "q1", type: "quotation", productionCost: 777, productionCostDate: "2026-06-05" },
+  ];
+  const payments = [
+    { date: "2026-06-01", amount: 2000 },
+    { date: "2026-06-28", amount: 750.25 },
+    { date: "2026-07-01", amount: 5000 },
+    { date: "2026-06-15", amount: 999, deleted: true },
+  ];
+  // June: payments 2750.25; costs recorded in June = 1000 + 250 (each once).
+  assert.deepEqual(monthlyFinancialSummary(payments, docs, "2026-06"), {
+    month: "2026-06", paymentsReceived: 2750.25, productionCosts: 1250,
+    estimatedProfitLoss: 1500.25, status: "Profitable",
+  });
+  // July: only the July payment and July-recorded cost count.
+  assert.deepEqual(monthlyFinancialSummary(payments, docs, "2026-07"), {
+    month: "2026-07", paymentsReceived: 5000, productionCosts: 500,
+    estimatedProfitLoss: 4500, status: "Profitable",
+  });
+  // Cost recorded once stays once however many instalments were paid:
+  // June profit above uses the single 1000 + 250, not per-payment copies.
+  assert.equal(monthlyFinancialSummary([], docs, "2026-06").status, "Loss");
+  assert.equal(monthlyFinancialSummary([], [], "2026-06").status, "Break-even");
+  assert.equal(monthlyFinancialSummary([{ date: "2026-06-02", amount: 1250 }], docs, "2026-06").status, "Break-even");
+});
+
+test("mergeSnapshots carries internal production cost fields with the document", () => {
+  const local = { customers: [], payments: [], counters: [], settings: null,
+    documents: [{ id: "inv1", type: "invoice", number: "INV-26-0001", productionCost: 2345.67, productionCostDate: "2026-06-15", updatedAt: 500, version: 4, deviceId: "A" }] };
+  const remote = { customers: [], payments: [], counters: [], settings: null,
+    documents: [{ id: "inv1", type: "invoice", number: "INV-26-0001", updatedAt: 200, version: 2, deviceId: "B" }] };
+  const { merged } = mergeSnapshots(local, remote);
+  assert.equal(merged.documents[0].productionCost, 2345.67);
+  assert.equal(merged.documents[0].productionCostDate, "2026-06-15");
 });

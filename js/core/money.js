@@ -52,6 +52,49 @@ export function balanceOf(total, paid = 0, credits = 0) {
   return Math.max(0, round2(Number(total || 0) - Number(paid || 0) - Number(credits || 0)));
 }
 
+/**
+ * Normalise an internal production/service cost. Blank means "no cost
+ * recorded" and is stored as 0; negative or non-finite values are invalid.
+ */
+export function normalizeProductionCost(value) {
+  if (value === null || value === undefined || value === "") return 0;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error("Production/Service Cost must be zero or more.");
+  }
+  return round2(n);
+}
+
+/**
+ * Simple cash-based monthly summary for internal reporting only.
+ * Payments count in the month of their `date`; each document's single
+ * production cost counts in the month it was last recorded
+ * (`productionCostDate`). Updating a cost replaces — never adds to — the
+ * previous amount, and instalment payments never multiply a cost.
+ * This is an estimated cash surplus/deficit, not accounting profit.
+ */
+export function monthlyFinancialSummary(payments = [], documents = [], month = "") {
+  const ym = String(month || "").slice(0, 7);
+  const paymentsReceived = round2(
+    payments
+      .filter((p) => !p.deleted && String(p.date || "").slice(0, 7) === ym)
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0),
+  );
+  const productionCosts = round2(
+    documents
+      .filter((d) => !d.deleted
+        && (d.type === "invoice" || d.type === "proforma")
+        && Number(d.productionCost || 0) > 0
+        && String(d.productionCostDate || "").slice(0, 7) === ym)
+      .reduce((sum, d) => sum + Number(d.productionCost || 0), 0),
+  );
+  const estimatedProfitLoss = round2(paymentsReceived - productionCosts);
+  const status = estimatedProfitLoss > 0 ? "Profitable"
+    : estimatedProfitLoss < 0 ? "Loss"
+    : "Break-even";
+  return { month: ym, paymentsReceived, productionCosts, estimatedProfitLoss, status };
+}
+
 /** Derived payment status: 'unpaid' | 'partial' | 'paid'. */
 export function paymentStatus(total, paid = 0, credits = 0) {
   const t = round2(Number(total) || 0);
