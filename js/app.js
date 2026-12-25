@@ -77,6 +77,8 @@ function updateSyncPill() {
     pill.textContent = "● Drive connected — not synced yet";
     pill.className = "sync-pill local";
   }
+  // On narrow screens the pill may ellipsise; keep the full status available.
+  pill.title = pill.textContent;
 }
 
 function custById(id) {
@@ -406,6 +408,25 @@ function closeModal() {
   $("#modal-root").innerHTML = "";
 }
 
+// Fit the on-screen document preview to the viewer width by scaling the
+// fixed 794px sheet (CSS transform only). The sheet itself — column
+// widths, wrapping, banner, typography — is never reflowed, and the
+// separate #print-root sheet behind Print/PDF download is unaffected.
+function fitDocumentPreview() {
+  const scroller = $(".viewer-scroll");
+  const scaler = $(".doc-preview-scale");
+  const inner = $(".doc-preview-inner");
+  const page = $(".doc-preview-inner .doc-page");
+  if (!scroller || !scaler || !inner || !page) return;
+  const naturalWidth = 794;
+  const available = Math.max(1, scroller.clientWidth);
+  const scale = Math.min(1, available / naturalWidth);
+  scaler.style.width = `${Math.round(naturalWidth * scale)}px`;
+  scaler.style.height = `${Math.ceil(page.offsetHeight * scale)}px`;
+  inner.style.transform = `scale(${scale})`;
+}
+window.addEventListener("resize", fitDocumentPreview);
+
 async function customerEditor(customer = null) {
   openModal(`
     <h2>${customer ? "Edit customer" : "New customer"}</h2>
@@ -591,11 +612,11 @@ async function documentEditor(docInput = null) {
 
 function itemRow(it = { qty: 1, desc: "", unitPrice: 0 }) {
   return `<tr>
-    <td><input data-field="qty" type="number" step="0.01" min="0" value="${it.qty}"></td>
-    <td><input data-field="desc" value="${escapeHtml(it.desc)}"></td>
-    <td><input data-field="unitPrice" type="number" step="0.01" min="0" value="${it.unitPrice}"></td>
-    <td class="line-total num">${fmtMoney(round2((Number(it.qty) || 0) * (Number(it.unitPrice) || 0)))}</td>
-    <td><button class="btn small danger" type="button" data-action="remove-item-row">✕</button></td></tr>`;
+    <td data-label="Quantity"><input data-field="qty" type="number" step="0.01" min="0" aria-label="Quantity" value="${it.qty}"></td>
+    <td data-label="Description"><input data-field="desc" aria-label="Description" value="${escapeHtml(it.desc)}"></td>
+    <td data-label="Unit cost (GH₵)"><input data-field="unitPrice" type="number" step="0.01" min="0" aria-label="Unit cost (GH₵)" value="${it.unitPrice}"></td>
+    <td class="line-total num" data-label="Line total">${fmtMoney(round2((Number(it.qty) || 0) * (Number(it.unitPrice) || 0)))}</td>
+    <td><button class="btn small danger" type="button" data-action="remove-item-row" aria-label="Remove item">✕</button></td></tr>`;
 }
 
 function updateTotalPreview() {
@@ -655,7 +676,7 @@ async function documentViewer(id) {
       </div>
     </div>
     ${overpaid ? `<p class="issued-warning">Payments of GH₵ ${fmtMoney(paid)} exceed this document's total of GH₵ ${fmtMoney(documentTotal(doc))} by GH₵ ${fmtMoney(paid - documentTotal(doc))}. Payment and receipt records are preserved; consider issuing a credit note or refund.</p>` : ""}
-    <div class="viewer-scroll doc-preview">${html}</div>
+    <div class="viewer-scroll doc-preview"><div class="doc-preview-scale"><div class="doc-preview-inner">${html}</div></div></div>
     ${corrections.length ? `
     <section class="correction-history">
       <h3>Correction history (${corrections.length})</h3>
@@ -666,6 +687,10 @@ async function documentViewer(id) {
           <ul>${c.changes.map((ch) => `<li><strong>${escapeHtml(ch.field)}:</strong> ${escapeHtml(ch.from || "—")} → ${escapeHtml(ch.to || "—")}</li>`).join("")}</ul>
         </div>`).join("")}
     </section>` : ""}`);
+  fitDocumentPreview();
+  const logo = $(".doc-preview-inner .doc-logo img");
+  if (logo && !logo.complete) logo.addEventListener("load", fitDocumentPreview, { once: true });
+  requestAnimationFrame(fitDocumentPreview);
 }
 
 async function paymentForm(prefillDocId = "") {
@@ -718,6 +743,24 @@ async function paymentForm(prefillDocId = "") {
 
 // ---------------- Render & routing ----------------
 
+// Mobile list cards need a visible label for every value. Copy each column
+// header into the cells below it as data-label (used only by the <=720px
+// CSS, which presents .table rows as stacked cards). The desktop table is
+// rendered exactly as before.
+function annotateResponsiveTables(root) {
+  root.querySelectorAll(".table").forEach((table) => {
+    const headers = [...table.querySelectorAll("thead th")].map(
+      (th) => (th.textContent || "").replace(/\s+/g, " ").trim() || "Actions",
+    );
+    if (!headers.length) return;
+    table.querySelectorAll("tbody tr").forEach((row) => {
+      [...row.children].forEach((cell, i) => {
+        if (headers[i]) cell.dataset.label = headers[i];
+      });
+    });
+  });
+}
+
 function render() {
   const navView = state.view === "payments" ? "invoices" : state.view;
   $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === navView));
@@ -729,6 +772,7 @@ function render() {
   else if (state.view === "customers") view.innerHTML = viewCustomers();
   else if (state.view === "payments") view.innerHTML = viewPayments();
   else if (state.view === "settings") view.innerHTML = viewSettings();
+  annotateResponsiveTables(view);
   bindViewEvents();
 }
 

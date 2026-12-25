@@ -1,5 +1,43 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.6 — Mobile responsiveness refinement
+
+On screens up to 720px wide the app now presents itself as a native-feeling
+mobile interface, while the desktop experience is retained. No business
+logic, calculations, numbering, IndexedDB schema/records, OAuth/Drive sync
+code or printable document layouts were changed.
+
+- Header fits on one compact row: logo, app name and the sync-status pill no
+  longer overlap, and the pill ellipsises safely (full status in its title
+  tooltip) instead of pushing into content.
+- Navigation becomes a clean 3 x 2 grid pinned directly under the header;
+  the active pill can no longer slide under or overlap other elements.
+- Dashboard: full-width Create Invoice, and Total invoices, Total
+  outstanding, Payments received, Today's invoices and the quick actions
+  lay out in two tappable columns on phones without clipped labels/values.
+- Document, customer and payment lists become stacked cards on mobile —
+  type, number, customer, date, amount, status and actions are all readable
+  with no horizontal scrolling. Desktop keeps the original tables.
+- Forms stack to one column with full-width controls; each item row becomes
+  a labelled card (Quantity, Description, Unit cost, Line total, remove),
+  and type-specific fields (validity days, credit-against) only appear for
+  the types they belong to.
+- Document preview modal fits the viewport with a neat two-column action
+  grid (Print / Download PDF / Edit / Delete / Close). The A4 sheet keeps
+  its exact 794px proportions and is scaled — never reflowed — to fit the
+  viewer width, with comfortable vertical scrolling in the modal. The
+  separate print/PDF sheet is untouched, so printed and downloaded
+  documents are pixel-for-pixel the approved design.
+- Toasts stretch edge-to-edge above the bottom safe area on mobile.
+- Drop-in replacement: same IndexedDB database (innov8-billing, schema v1),
+  existing records open unchanged. Service-worker cache moves v7 -> v8.
+
+Verified: unit 10/10 · Stage 1 17/17 · Navigation 26/26 · Stage 2 41/41 ·
+Layout: all pass · Correction editing 24/24 · new responsive suite 358
+checks at 360/375/390/412/430px plus desktop, with visual inspection of the
+dashboard, lists, forms, settings and invoice/quotation/pro-forma/receipt
+previews.
+
 ## v1.0.5 — Final UI refinement
 
 The interface is polished for daily use, with the same six sections
