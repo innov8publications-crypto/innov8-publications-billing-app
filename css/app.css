@@ -189,6 +189,54 @@ main {
   border-radius: 12px; background: #fff; font: inherit;
 }
 .finance-month input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(7,163,185,.15); outline: none; }
+.finance-head-actions { display: flex; align-items: flex-end; gap: .6rem; flex-wrap: wrap; }
+
+/* Monthly Financial Report (internal): selection + result windows and the
+   report sheet used on screen, in print and in the downloaded PDF. */
+.rpt-view-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; margin-bottom: .8rem; }
+.rpt-view-head h2 { margin: 0 0 .25rem; }
+.rpt-view-head p { margin: 0; }
+.rpt-body { min-width: 0; }
+.rpt-sheet {
+  background: #fff; border: 1px solid var(--border); border-radius: 12px;
+  padding: 28px 30px; max-width: 794px; margin: 0 auto; color: var(--ink);
+}
+.rpt-head { display: flex; gap: 1.1rem; align-items: center; border-bottom: 3px solid var(--teal); padding-bottom: 1rem; }
+.rpt-logo { height: 64px; width: auto; display: block; }
+.rpt-name { font-size: 1.35rem; font-weight: 800; letter-spacing: .04em; color: var(--slate); }
+.rpt-line { color: var(--muted); font-size: .9rem; margin-top: .15rem; }
+.rpt-line a { color: var(--teal-dark); text-decoration: none; }
+.rpt-title { text-align: center; font-size: 1.3rem; letter-spacing: .14em; margin: 1.1rem 0 .3rem; color: var(--ink); }
+.rpt-period { text-align: center; color: var(--muted); margin: 0 0 1.2rem; }
+.rpt-h { font-size: 1.02rem; color: var(--teal-dark); border-bottom: 1px solid var(--border); padding-bottom: .35rem; margin: 1.4rem 0 .6rem; }
+.rpt-note { color: var(--muted); font-size: .85rem; margin: -.2rem 0 .6rem; }
+.rpt-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.rpt-table th, .rpt-table td { padding: .45rem .55rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.rpt-table thead th { background: #eef4f1; color: var(--slate); font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; }
+.rpt-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.rpt-overview td:first-child { color: var(--slate); }
+.rpt-overview tr:last-child td { border-bottom: 2px solid var(--teal); font-weight: 700; }
+.rpt-total td { font-weight: 700; border-top: 2px solid var(--teal); background: #eef7f5; }
+.rpt-empty { color: var(--muted); font-style: italic; }
+.rpt-foot {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem;
+  border-top: 1px solid var(--border); margin-top: 1.6rem; padding-top: .7rem;
+  color: var(--muted); font-size: .8rem;
+}
+@media (min-width: 721px) {
+  .modal.report-modal {
+    width: min(920px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 4rem);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .modal.report-modal .rpt-view-head { flex: 0 0 auto; }
+  .modal.report-modal .rpt-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: .2rem; }
+}
+@media (max-width: 720px) {
+  .rpt-sheet { padding: 18px 14px; }
+  .rpt-head { flex-direction: column; text-align: center; }
+  .rpt-logo { height: 52px; margin: 0 auto; }
+  .rpt-table { font-size: .85rem; }
+}
 .finance-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .finance-item {
   background: #f8fbf9; border: 1px solid var(--border); border-radius: 18px;
@@ -587,6 +635,7 @@ main {
   .app-layout, .sidebar, .workspace, .topbar, .mainnav, main, .app-footer, #modal-root, #toasts { display: none !important; }
   #print-root { display: block !important; }
   .doc-page { width: 100%; padding: 0; }
+  .rpt-sheet { width: 100%; padding: 0; border: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -639,6 +688,8 @@ main {
   .finance-head { display: block; }
   .finance-month { width: 100%; margin-top: .8rem; }
   .finance-month input { flex: 1 1 auto; min-width: 0; width: 100%; }
+  .finance-head-actions { display: block; margin-top: .8rem; }
+  .finance-head-actions .btn { width: 100%; margin-top: .6rem; }
   .finance-grid { grid-template-columns: 1fr; gap: .7rem; }
   .finance-value { font-size: 1.2rem; }
   .internal-cost-panel { flex-direction: column; align-items: stretch; }

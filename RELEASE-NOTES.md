@@ -1,5 +1,43 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.18 — Monthly Financial Report
+
+**A printable monthly financial record for the business.** The dashboard's
+existing **Monthly Financial Summary** panel now has a **Monthly Report**
+button beside its month selector. It opens a clean period picker —
+month and year selectors defaulting to the current month and year — and a
+**Generate Report** button produces the report for any month: a branded
+business document headed *INNOV8 PUBLICATIONS, North Kaneshie, Accra*
+with both phone numbers and the business email, the title *MONTHLY
+FINANCIAL REPORT*, and the selected reporting period.
+
+The report's **Financial Overview** shows total payments received during
+the month (actual payments, including part payments — never invoice
+values), total internal production/service costs for the month, the
+estimated cash surplus/deficit, the number (and value) of invoices issued
+during the month, and total outstanding invoice balances **as at the end
+of the reporting month** — payments or credit notes dated after month-end
+never reduce a historical month's outstanding figure. Below the overview:
+payments received by date with invoice references and payment methods, a
+payment-method breakdown, and the internal production/service costs
+recorded in the month.
+
+**Export.** *Download PDF* saves a clean branded PDF
+(`Monthly-Financial-Report-YYYY-MM.pdf`) with the reporting period on it
+and page numbers in the footer; *Print Report* prints the same sheet.
+The report works for months with no transactions at all (clean zeroed
+figures and empty-state notes), fully offline, on desktop and phone
+alike.
+
+**Strict scope.** The report reuses the existing financial-summary
+calculation logic as its single source of truth, reads only the existing
+records, and changes no data: no database migration (schema v1), no new
+calculation rules, and internal production costs remain internal — they
+appear only in the Financial Summary and this report, never on
+customer-facing documents. The existing Financial Summary panel,
+dashboard, navigation, document windows, invoice functionality, PDF
+output, sharing and Google Drive synchronisation are all unchanged.
+
 ## v1.0.17 — Animated opening splash screen
 
 **A professional animated opening screen on every launch.** When the app

@@ -8,6 +8,7 @@ import {
   normalizeWhatsAppNumber, isUsableEmail, buildInvoiceWhatsAppMessage, buildInvoiceEmailMessage,
   getShareTemplates, renderShareTemplate, buildShareMessage, sampleShareValuesFor, DEFAULT_SHARE_TEMPLATES,
 } from "../js/share.js";
+import { buildMonthlyReport, renderMonthlyReportHTML, monthEndISO } from "../js/report.js";
 
 test("round2 rounds half-up to 2dp and fixes float traps", () => {
   assert.equal(round2(1.005), 1.01);
@@ -304,4 +305,112 @@ test("mergeSnapshots tombstone for one record never drops unrelated records", ()
   assert.equal(merged.documents.length, 2);
   assert.equal(merged.documents.find((d) => d.id === "gone").deleted, true);
   assert.equal(merged.documents.find((d) => d.id === "keep").deleted, undefined);
+});
+
+// ---- Monthly Financial Report (js/report.js) ----
+const rInv = (id, number, date, total, extra = {}) => ({
+  id, type: "invoice", status: "issued", number, date,
+  items: [{ qty: 1, unitPrice: total }], discountPct: 0,
+  customerId: "c1", customerSnapshot: { name: "Report Customer" }, ...extra,
+});
+const rPay = (id, documentId, documentNumber, date, amount, method = "Cash") => ({
+  id, documentId, documentNumber, customerId: "c1", date, amount, method,
+});
+const reportDocs = [
+  rInv("a", "INV-26-0001", "2026-05-10", 1000),
+  rInv("b", "INV-26-0002", "2026-06-05", 600),
+];
+const reportPays = [
+  rPay("p1", "a", "INV-26-0001", "2026-05-20", 400, "MTN MoMo"),
+  rPay("p2", "a", "INV-26-0001", "2026-06-03", 300, "Cash"),
+  rPay("p3", "b", "INV-26-0002", "2026-06-10", 600, "Bank Transfer"),
+];
+
+test("monthEndISO handles month lengths and leap years", () => {
+  assert.equal(monthEndISO("2026-02"), "2026-02-28");
+  assert.equal(monthEndISO("2024-02"), "2024-02-29");
+  assert.equal(monthEndISO("2026-12"), "2026-12-31");
+});
+
+test("report counts actual in-month payments (incl. partials) and agrees with the summary", () => {
+  const may = buildMonthlyReport({ documents: reportDocs, payments: reportPays, customers: [] }, "2026-05");
+  const jun = buildMonthlyReport({ documents: reportDocs, payments: reportPays, customers: [] }, "2026-06");
+  assert.equal(may.paymentsReceived, 400);
+  assert.equal(jun.paymentsReceived, 900);
+  assert.equal(jun.paymentsReceived, monthlyFinancialSummary(reportPays, reportDocs, "2026-06").paymentsReceived);
+  assert.equal(jun.monthPayments.length, 2);
+  assert.equal(jun.monthPayments[0].documentNumber, "INV-26-0001");
+  assert.equal(jun.monthPayments[0].customerName, "Report Customer");
+});
+
+test("report computes outstanding balances as at month end", () => {
+  const may = buildMonthlyReport({ documents: reportDocs, payments: reportPays, customers: [] }, "2026-05");
+  const jun = buildMonthlyReport({ documents: reportDocs, payments: reportPays, customers: [] }, "2026-06");
+  assert.equal(may.outstandingAtEnd, 600); // A: 1000 - 400 (June payment not yet made, B not yet issued)
+  assert.equal(jun.outstandingAtEnd, 300); // A: 1000 - 700; B fully paid
+  assert.equal(may.invoicesIssued, 1);
+  assert.equal(jun.invoicesIssued, 1);
+  assert.equal(jun.issuedValue, 600);
+});
+
+test("report credits reduce as-at outstanding only from their issue date", () => {
+  const credit = { id: "cn1", type: "creditNote", status: "issued", number: "CN-26-0001", date: "2026-06-20", creditAgainst: "a", items: [{ qty: 1, unitPrice: 100 }], discountPct: 0 };
+  const jun = buildMonthlyReport({ documents: [...reportDocs, credit], payments: reportPays, customers: [] }, "2026-06");
+  assert.equal(jun.outstandingAtEnd, 200);
+  const may = buildMonthlyReport({ documents: [...reportDocs, credit], payments: reportPays, customers: [] }, "2026-05");
+  assert.equal(may.outstandingAtEnd, 600); // credit not yet issued at end of May
+});
+
+test("report production costs follow summary treatment without double counting", () => {
+  const withCost = [...reportDocs, rInv("c", "INV-26-0003", "2026-06-01", 800, { productionCost: 150, productionCostDate: "2026-06-15" })];
+  const jun = buildMonthlyReport({ documents: withCost, payments: reportPays, customers: [] }, "2026-06");
+  assert.equal(jun.productionCosts, 150);
+  assert.equal(jun.productionCosts, monthlyFinancialSummary(reportPays, withCost, "2026-06").productionCosts);
+  assert.equal(jun.costsList.length, 1);
+  assert.equal(jun.costsList[0].number, "INV-26-0003");
+  assert.equal(jun.estimatedProfitLoss, 750); // 900 - 150
+  // Replacing the cost (new amount + date) moves it wholesale: June drops to 0.
+  const replaced = withCost.map((d) => d.id === "c" ? { ...d, productionCost: 200, productionCostDate: "2026-07-02" } : d);
+  assert.equal(buildMonthlyReport({ documents: replaced, payments: reportPays, customers: [] }, "2026-06").productionCosts, 0);
+  assert.equal(buildMonthlyReport({ documents: replaced, payments: reportPays, customers: [] }, "2026-07").productionCosts, 200);
+});
+
+test("report method groups aggregate mobile money methods", () => {
+  const jun = buildMonthlyReport({ documents: reportDocs, payments: reportPays, customers: [] }, "2026-06");
+  assert.deepEqual(jun.methodGroups, [
+    { group: "Cash", amount: 300 },
+    { group: "Bank Transfer", amount: 600 },
+  ]);
+  const may = buildMonthlyReport({ documents: reportDocs, payments: reportPays, customers: [] }, "2026-05");
+  assert.deepEqual(may.methodGroups, [{ group: "Mobile Money", amount: 400 }]);
+});
+
+test("report for a month with no transactions is all zeros with empty breakdowns", () => {
+  const r = buildMonthlyReport({ documents: reportDocs, payments: reportPays, customers: [] }, "2026-03");
+  assert.equal(r.paymentsReceived, 0);
+  assert.equal(r.productionCosts, 0);
+  assert.equal(r.invoicesIssued, 0);
+  assert.equal(r.outstandingAtEnd, 0);
+  assert.deepEqual(r.monthPayments, []);
+  assert.deepEqual(r.methodGroups, []);
+  assert.deepEqual(r.costsList, []);
+});
+
+test("report HTML carries the business heading, period and internal-cost warning", () => {
+  const docs = [...reportDocs, rInv("c", "INV-26-0003", "2026-06-01", 800, { productionCost: 150, productionCostDate: "2026-06-15" })];
+  const jun = buildMonthlyReport({ documents: docs, payments: reportPays, customers: [] }, "2026-06");
+  const html = renderMonthlyReportHTML(jun, {});
+  assert.ok(html.includes("INNOV8 PUBLICATIONS"));
+  assert.ok(html.includes("North Kaneshie, Accra"));
+  assert.ok(html.includes("+233 247 453547 / +233 208 662363"));
+  assert.ok(html.includes("innov8.publications@gmail.com"));
+  assert.ok(html.includes("MONTHLY FINANCIAL REPORT"));
+  assert.ok(html.includes("1/6/2026")); // period start, house date style
+  assert.ok(html.includes("30/6/2026")); // period end
+  assert.ok(html.includes("GH₵ 900.00"));
+  assert.ok(html.includes("INV-26-0001"));
+  assert.ok(html.includes("never shown on customer documents"));
+  const custom = renderMonthlyReportHTML(jun, { businessName: "Acme Print", location: "Osu, Accra", phone1: "111", phone2: "", email: "a@b.c" });
+  assert.ok(custom.includes("ACME PRINT"));
+  assert.ok(custom.includes("Osu, Accra"));
 });

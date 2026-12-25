@@ -14,7 +14,8 @@ import {
   fmtMoney, fmtGHS, fmtDate, docTotals, paymentStatus, PAYMENT_STATUS_LABEL, todayISO, addDays, round2, monthlyFinancialSummary,
 } from "./core/money.js";
 import { renderDocumentHTML, escapeHtml } from "./docTemplate.js";
-import { printDocument, downloadPdf } from "./pdf.js";
+import { printDocument, downloadPdf, printReportHtml, downloadReportPdf } from "./pdf.js";
+import { buildMonthlyReport, renderMonthlyReportHTML, REPORT_MONTH_NAMES } from "./report.js";
 import { syncNow, getSyncStatus, connectDrive, SyncNotConfiguredError } from "./sync.js";
 import {
   normalizeWhatsAppNumber, isUsableEmail, SHARE_TEMPLATES, SHARE_PLACEHOLDERS,
@@ -172,7 +173,10 @@ function viewDashboard() {
         <h2>Monthly Financial Summary</h2>
         <p class="muted finance-note">Estimated cash surplus/deficit for ${financeMonthLabel}: payments received in the month minus production/service costs recorded in the month. This is not formal accounting profit.</p>
       </div>
-      <label class="finance-month">Month <input id="financial-month" type="month" value="${selectedMonth}"></label>
+      <div class="finance-head-actions">
+        <label class="finance-month">Month <input id="financial-month" type="month" value="${selectedMonth}"></label>
+        <button class="btn" type="button" data-action="open-monthly-report">Monthly Report</button>
+      </div>
     </div>
     <div class="finance-grid">
       <div class="finance-item"><span class="finance-label">Payments received</span><strong class="finance-value">${fmtGHS(finance.paymentsReceived)}</strong></div>
@@ -1220,6 +1224,60 @@ async function productionCostForm(id) {
   });
 }
 
+// Monthly Financial Report (internal): period picker, then a branded
+// report sheet with Download PDF / Print actions. Figures come from
+// buildMonthlyReport(), which reuses the Financial Summary calculation.
+function monthlyReportWindow() {
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth() + 1;
+  const monthOpts = REPORT_MONTH_NAMES
+    .map((n, i) => `<option value="${i + 1}" ${i + 1 === curMonth ? "selected" : ""}>${n}</option>`).join("");
+  const yearOpts = [];
+  for (let y = curYear + 1; y >= curYear - 5; y--) {
+    yearOpts.push(`<option value="${y}" ${y === curYear ? "selected" : ""}>${y}</option>`);
+  }
+  openModal(`
+    <h2>Monthly Financial Report</h2>
+    <p class="muted">Choose a month and year to generate the internal financial report for that period.</p>
+    <form id="rpt-form" class="form">
+      <div class="grid2">
+        <label>Month <select name="month">${monthOpts}</select></label>
+        <label>Year <select name="year">${yearOpts.join("")}</select></label>
+      </div>
+      <div class="actions">
+        <button class="btn" type="button" data-action="modal-close">Cancel</button>
+        <button class="btn primary" type="submit">Generate Report</button>
+      </div>
+    </form>`, "report-modal");
+  $("#rpt-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const ym = `${f.get("year")}-${String(f.get("month")).padStart(2, "0")}`;
+    showMonthlyReport(ym);
+  });
+}
+
+function showMonthlyReport(ym) {
+  const report = buildMonthlyReport(
+    { documents: state.documents, payments: state.payments, customers: state.customers }, ym,
+  );
+  const html = renderMonthlyReportHTML(report, state.settings || {});
+  openModal(`
+    <div class="rpt-view-head">
+      <div>
+        <h2>Monthly Financial Report</h2>
+        <p class="muted">${escapeHtml(report.monthLabel)} · ${escapeHtml(fmtDate(report.start))} – ${escapeHtml(fmtDate(report.end))}</p>
+      </div>
+      <div class="actions">
+        <button class="btn" type="button" data-action="modal-close">Close</button>
+        <button class="btn" type="button" data-action="report-print">Print Report</button>
+        <button class="btn primary" type="button" data-action="report-download">Download PDF</button>
+      </div>
+    </div>
+    <div class="rpt-body">${html}</div>`, "report-modal");
+}
+
 async function paymentForm(prefillDocId = "") {
   const open = state.documents.filter((d) => d.status === "issued" && DOC_TYPES[d.type]?.payable && outstandingFor(d, state.payments, state.documents) > 0.005);
   if (!open.length) {
@@ -1446,6 +1504,24 @@ document.addEventListener("click", async (e) => {
         await deleteDocument(id, state.deviceId); closeModal(); await refreshData(); render(); toast("Document deleted.");
       }
       break;
+    case "open-monthly-report": monthlyReportWindow(); break;
+    case "report-print": {
+      const sheet = $(".rpt-body .rpt-sheet");
+      if (sheet) await printReportHtml(sheet.outerHTML);
+      break;
+    }
+    case "report-download": {
+      const sheet = $(".rpt-body .rpt-sheet");
+      if (sheet) {
+        const ym = sheet.dataset.reportMonth || "period";
+        await downloadReportPdf(
+          sheet.outerHTML,
+          `Monthly-Financial-Report-${ym}.pdf`,
+          `INNOV8 BILLING — Monthly Financial Report — ${ym}`,
+        );
+      }
+      break;
+    }
     case "print-document": {
       const d = state.documents.find((x) => x.id === id);
       await printDocument(d, state.settings, state.payments, state.documents);
