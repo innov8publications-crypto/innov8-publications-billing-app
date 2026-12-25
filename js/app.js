@@ -627,7 +627,14 @@ async function documentEditor(docInput = null) {
         <div class="doc-preview-scale"><div class="doc-preview-inner" data-editor-preview-inner></div></div>
       </div>
     </aside>
-    </div>`, SHAREABLE_TYPES.includes(doc.type) ? "doc-split" : "");
+    </div>
+    <div class="doc-resize-handles" aria-hidden="true">
+      <div class="doc-resize doc-resize-l" data-win-resize="l" title="Drag to resize"></div>
+      <div class="doc-resize doc-resize-r" data-win-resize="r" title="Drag to resize"></div>
+      <div class="doc-resize doc-resize-t" data-win-resize="t" title="Drag to resize"></div>
+      <div class="doc-resize doc-resize-b" data-win-resize="b" title="Drag to resize"></div>
+      <div class="doc-resize doc-resize-se" data-win-resize="br" title="Drag to resize"></div>
+    </div>`, `${SHAREABLE_TYPES.includes(doc.type) ? "doc-split" : ""} ${RESIZABLE_TYPES.includes(doc.type) ? "doc-resizable" : ""}`.trim());
   const form = $("#document-form");
   if (isIssuedEdit) {
     form.dataset.issuedEdit = "1";
@@ -640,6 +647,20 @@ async function documentEditor(docInput = null) {
     // Split workspace applies to invoice/quotation/receipt editors only;
     // switching to pro-forma/credit-note restores the single-column window.
     $(".modal")?.classList.toggle("doc-split", SHAREABLE_TYPES.includes(type));
+    // Compact default + manual window resizing: invoice/quotation only.
+    // Switching away clears any pixel-pinned resize styles so the standard
+    // centred modal (e.g. receipt at its usual width) is restored.
+    const resizableModal = $(".modal");
+    resizableModal?.classList.toggle("doc-resizable", RESIZABLE_TYPES.includes(type));
+    if (resizableModal && !RESIZABLE_TYPES.includes(type)) {
+      resizableModal.style.position = "";
+      resizableModal.style.left = "";
+      resizableModal.style.top = "";
+      resizableModal.style.width = "";
+      resizableModal.style.height = "";
+      resizableModal.style.maxHeight = "";
+      resizableModal.style.margin = "";
+    }
     $("#valid-days-field").hidden = type !== "quotation";
     $("#credit-against-field").hidden = type !== "creditNote" || isIssuedEdit;
     $("#production-cost-field").hidden = !(type === "invoice" || type === "proforma") || isIssuedEdit;
@@ -711,6 +732,9 @@ async function documentEditor(docInput = null) {
       fitEditorPreview();
     });
   }
+  // Manual window resize (invoice/quotation editors; no-op for others).
+  const splitModalEl = $(".modal.doc-split");
+  if (splitModalEl) attachEditorWindowResize(splitModalEl);
   window.removeEventListener("resize", fitEditorPreview);
   window.addEventListener("resize", fitEditorPreview);
   form.addEventListener("input", updateTotalPreview);
@@ -883,6 +907,90 @@ function refreshEditorPreview() {
   requestAnimationFrame(fitEditorPreview);
 }
 
+// Manual window resizing for invoice/quotation editors (v1.0.16): the
+// modal's edges and bottom-right corner can be dragged; the internal
+// split divider stays independent. The modal normally sits flex-centred,
+// so on the first grab it is pinned to absolute pixels at its current
+// rect — then the grabbed edge tracks the pointer exactly. Sizes clamp
+// to sensible minima/maxima and the window always stays on-screen.
+// pointerdown is preventDefault-ed and the backdrop-close handler only
+// fires for the backdrop itself, so dragging never closes the modal.
+function attachEditorWindowResize(modal) {
+  const MIN_W = 700, MIN_H = 400, MARGIN = 8;
+  let drag = null;
+  const dims = () => ({
+    vw: document.documentElement.clientWidth,
+    vh: document.documentElement.clientHeight,
+  });
+  const ensureAbsolute = () => {
+    if (modal.style.position === "absolute") return;
+    const r = modal.getBoundingClientRect();
+    modal.style.position = "absolute";
+    modal.style.left = `${r.left}px`;
+    modal.style.top = `${r.top}px`;
+    modal.style.width = `${r.width}px`;
+    modal.style.height = `${r.height}px`;
+    modal.style.maxHeight = "none";
+    modal.style.margin = "0";
+  };
+  const applyRect = (rc) => {
+    modal.style.left = `${rc.x}px`;
+    modal.style.top = `${rc.y}px`;
+    modal.style.width = `${rc.w}px`;
+    modal.style.height = `${rc.h}px`;
+    fitEditorPreview();
+  };
+  modal.querySelectorAll("[data-win-resize]").forEach((handle) => {
+    handle.addEventListener("pointerdown", (e) => {
+      if (!modal.classList.contains("doc-resizable")) return;
+      e.preventDefault();
+      ensureAbsolute();
+      const r = modal.getBoundingClientRect();
+      drag = { id: handle.dataset.winResize, sx: e.clientX, sy: e.clientY, x: r.left, y: r.top, w: r.width, h: r.height };
+      try { handle.setPointerCapture(e.pointerId); } catch { /* noop */ }
+    });
+    handle.addEventListener("pointermove", (e) => {
+      if (!drag || drag.id !== handle.dataset.winResize) return;
+      const dx = e.clientX - drag.sx;
+      const dy = e.clientY - drag.sy;
+      const { vw, vh } = dims();
+      const rc = { x: drag.x, y: drag.y, w: drag.w, h: drag.h };
+      if (drag.id.includes("l")) {
+        const right = drag.x + drag.w;
+        rc.w = Math.min(Math.max(drag.w - dx, MIN_W), right - MARGIN);
+        rc.x = right - rc.w;
+      } else if (drag.id.includes("r")) {
+        rc.w = Math.min(Math.max(drag.w + dx, MIN_W), vw - MARGIN - drag.x);
+        rc.x = drag.x;
+      }
+      if (drag.id.includes("t")) {
+        const bottom = drag.y + drag.h;
+        rc.h = Math.min(Math.max(drag.h - dy, MIN_H), bottom - MARGIN);
+        rc.y = bottom - rc.h;
+      } else if (drag.id.includes("b")) {
+        rc.h = Math.min(Math.max(drag.h + dy, MIN_H), vh - MARGIN - drag.y);
+        rc.y = drag.y;
+      }
+      applyRect(rc);
+    });
+    const endDrag = () => { if (drag && drag.id === handle.dataset.winResize) drag = null; };
+    handle.addEventListener("pointerup", endDrag);
+    handle.addEventListener("pointercancel", endDrag);
+  });
+  // If the browser window itself shrinks, keep the pinned window on-screen.
+  window.addEventListener("resize", () => {
+    if (!modal.isConnected || modal.style.position !== "absolute") return;
+    const { vw, vh } = dims();
+    const r = modal.getBoundingClientRect();
+    applyRect({
+      x: Math.min(Math.max(r.left, MARGIN), Math.max(MARGIN, vw - MARGIN - r.width)),
+      y: Math.min(Math.max(r.top, MARGIN), Math.max(MARGIN, vh - MARGIN - r.height)),
+      w: Math.min(r.width, vw - MARGIN * 2),
+      h: Math.min(r.height, vh - MARGIN * 2),
+    });
+  });
+}
+
 function updateTotalPreview() {
   const rows = $$("#items-body tr").map((tr) => ({
     qty: Number(tr.querySelector("[data-field='qty']").value) || 0,
@@ -918,6 +1026,9 @@ function updateTotalPreview() {
 // PDF is downloaded on this device for the user to attach in WhatsApp/their
 // mail app before sending. Internal production costs are never included.
 const SHAREABLE_TYPES = ["invoice", "receipt", "quotation"];
+// Invoice/quotation editors additionally get the compact default width and
+// manual window drag-resizing (v1.0.16); receipts keep the standard window.
+const RESIZABLE_TYPES = ["invoice", "quotation"];
 const shareDownloadsInFlight = new Set();
 
 function shareValuesFor(doc) {

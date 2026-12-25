@@ -170,9 +170,11 @@ def main():
             create_issued("quotations", "quotation", [("Compact quotation item", 1, 450)], "QTN-26-0001")
             create_issued("receipts", "receipt", [("Compact receipt item", 1, 200)], "RCP-26-0001")
 
-            # Compact bounds at 1366x768: viewer <=960x(<=704), editor <=1180x(<=704)
+            # Compact bounds at 1366x768: viewer <=960x(<=704); invoice/quotation
+            # editors ~920 wide (v1.0.16 resizable default), receipt editor <=1180.
             VMAX_W, VMIN_W, MAX_H, MIN_H = 962, 900, 706, 640
-            EMAX_W, EMIN_W = 1182, 1080
+            IQ_MAX_W, IQ_MIN_W, IQ_MIN_SCALER = 952, 900, 440   # invoice/quotation editors
+            RC_MAX_W, RC_MIN_W, RC_MIN_SCALER = 1182, 1080, 520  # receipt editor (unchanged)
 
             # ---- 1. Invoices list -> View (short) ----
             click_actual_view_button("invoices", "INV-26-0001", "Invoices list -> View")
@@ -221,10 +223,13 @@ def main():
             close_modal()
 
             # ---- 5/6. New invoice / quotation / receipt editors ----
-            for view, dtype, title, shot in [
-                ("invoices", "invoice", "invoice editor", "/tmp/compact-invoice-editor-1366.png"),
-                ("quotations", "quotation", "quotation editor", "/tmp/compact-quotation-editor-1366.png"),
-                ("receipts", "receipt", "receipt editor", "/tmp/compact-receipt-editor-1366.png"),
+            for view, dtype, title, shot, bounds in [
+                ("invoices", "invoice", "invoice editor", "/tmp/compact-invoice-editor-1366.png",
+                 (IQ_MAX_W, IQ_MIN_W, IQ_MIN_SCALER)),
+                ("quotations", "quotation", "quotation editor", "/tmp/compact-quotation-editor-1366.png",
+                 (IQ_MAX_W, IQ_MIN_W, IQ_MIN_SCALER)),
+                ("receipts", "receipt", "receipt editor", "/tmp/compact-receipt-editor-1366.png",
+                 (RC_MAX_W, RC_MIN_W, RC_MIN_SCALER)),
             ]:
                 page.click(f'[data-action="nav"][data-view="{view}"]')
                 page.wait_for_selector("#view h1")
@@ -235,7 +240,7 @@ def main():
                 page.wait_for_selector("#document-form", timeout=10000)
                 page.wait_for_timeout(700)
                 m = audit(page, "[data-editor-preview-scroll]")
-                assert_window(title, m, EMAX_W, EMIN_W, MAX_H, MIN_H, 520)
+                assert_window(title, m, bounds[0], bounds[1], MAX_H, MIN_H, bounds[2])
                 check(f"{title}: fixed footer toolbar visible",
                       rects_visible([m["footRect"]], m["winH"]))
                 page.screenshot(path=shot)
@@ -253,7 +258,7 @@ def main():
                 page.wait_for_selector("#document-form", timeout=10000)
                 page.wait_for_timeout(600)
                 m = audit(page, "[data-editor-preview-scroll]")
-                assert_window(f"invoice editor @{w}x{h}", m, EMAX_W, EMIN_W, h - 62, MIN_H, 520)
+                assert_window(f"invoice editor @{w}x{h}", m, IQ_MAX_W, IQ_MIN_W, h - 62, MIN_H, IQ_MIN_SCALER)
                 if w == 1920:
                     page.screenshot(path="/tmp/compact-invoice-editor-1920.png")
                 close_modal()

@@ -1,5 +1,29 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.16 — Resizable invoice & quotation editor windows
+
+**One focused desktop adjustment.** The **invoice and quotation**
+creation/editing windows now open at a smaller default width (~920px,
+centred on screen — down from 1180px) and can be **manually resized by
+dragging**: the left and right edges adjust width, the top and bottom
+edges adjust height, and a visible grip in the bottom-right corner does
+both. Sensible minimum/maximum sizes are enforced (700×400 minimum) and
+the window always stays within the screen; resizing never triggers
+buttons or closes the window. The layout adapts live — the split-screen
+editing panel and faithful live preview refit as you drag — and the
+internal editor/preview divider remains independently resizable. All
+form fields, the live preview and the fixed bottom action toolbar are
+unchanged.
+
+**Strict scope.** Only invoice and quotation *editing* windows change.
+Receipt windows keep their exact v1.0.15 size and behaviour, as do the
+invoice/quotation/receipt View windows and everything else: dashboard,
+navigation, lists, mobile/Android interface, branding, colours, fonts,
+calculations, numbering, PDF output, sharing, synchronisation, records
+and database (schema v1, no migration) are all untouched. Switching the
+document type inside an editor moves resizing with the type
+(invoice/quotation on; receipt/pro-forma/credit note off).
+
 ## v1.0.15 — Compact desktop document windows
 
 **Final compact-window correction, built on v1.0.14.** All six document

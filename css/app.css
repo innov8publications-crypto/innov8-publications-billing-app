@@ -313,6 +313,7 @@ main {
    editor keeps its single-column flow). */
 .doc-preview-panel { display: none; }
 .doc-split-divider { display: none; }
+.doc-resize-handles { display: none; }
 .doc-preview-toolbar { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-bottom: .55rem; }
 .doc-preview-toolbar .btn.small { min-height: 34px; padding: .3rem .6rem; }
 .doc-preview-pages { margin-left: .35rem; }
@@ -357,6 +358,34 @@ main {
   .modal.doc-split {
     width: min(1180px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 4rem);
     overflow: hidden; display: flex; flex-direction: column; padding: 1rem 1.1rem;
+  }
+  /* Invoice/quotation editors only: compact ~920px default (receipt keeps
+     the 1180px split default above) and manual window resizing. Handles sit
+     in the modal's padding zone so they never cover fields or buttons. */
+  .modal.doc-split.doc-resizable {
+    width: min(920px, calc(100vw - 2.5rem)); position: relative;
+  }
+  .modal.doc-resizable .doc-resize-handles {
+    display: block; position: absolute; inset: 0; z-index: 30; pointer-events: none;
+  }
+  .doc-resize { position: absolute; pointer-events: auto; touch-action: none; }
+  .doc-resize-l { left: 0; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+  .doc-resize-r { right: 0; top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+  .doc-resize-t { top: 0; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+  .doc-resize-b { bottom: 0; left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+  .doc-resize-se {
+    right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize;
+    border-bottom-right-radius: 14px;
+    background:
+      linear-gradient(135deg, transparent 58%, #7d9c8a 58%, #7d9c8a 71%, transparent 71%),
+      linear-gradient(135deg, transparent 74%, #7d9c8a 74%, #7d9c8a 87%, transparent 87%);
+  }
+  .doc-resize-l:hover, .doc-resize-r:hover,
+  .doc-resize-t:hover, .doc-resize-b:hover { background: rgba(7, 163, 185, .14); }
+  .doc-resize-se:hover {
+    background:
+      linear-gradient(135deg, transparent 58%, var(--teal) 58%, var(--teal) 71%, transparent 71%),
+      linear-gradient(135deg, transparent 74%, var(--teal) 74%, var(--teal) 87%, transparent 87%);
   }
   .modal.doc-split .doc-split-head { flex: 0 0 auto; }
   .modal.doc-split .doc-split-head p { margin-top: 0; }
