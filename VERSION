@@ -1,4 +1,4 @@
-INNOV8 BILLING v1.0.10 — Desktop fixed sidebar navigation
+INNOV8 BILLING v1.0.11 — Invoice sharing via WhatsApp & Email
 Innov8 Publications, Accra, Ghana
 Offline-first PWA. Currency: GHS. VAT: not registered.
-Drop-in replacement for v1.0.9 — same IndexedDB database (schema v1), no fresh database required.
+Drop-in replacement for v1.0.10 — same IndexedDB database (schema v1), no fresh database required.

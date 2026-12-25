@@ -1,5 +1,43 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.11 — Invoice sharing via WhatsApp & Email
+
+Two simple buttons on the viewer for **issued invoices only**:
+
+- **Send via WhatsApp** — uses the customer's saved phone number (normalised
+  to international digits for `wa.me`), opens WhatsApp/WhatsApp Web with a
+  professional prefilled message (invoice number, total, amount paid where
+  applicable, amount due), and downloads the existing invoice PDF
+  (`INV-26-0001.pdf`) on this device for attachment.
+- **Send via Email** — uses the customer's saved email address, opens the
+  default mail app via `mailto:` with recipient, subject (invoice number +
+  amount due) and body prefilled, and downloads the same PDF for attachment.
+
+Notes:
+
+- Invoices only this release — quotations/receipts/pro-formas/credit notes
+  and drafts do not show the buttons. No WhatsApp API, paid service, or
+  external messaging account is involved; everything runs in the browser
+  and works offline (the wa.me/mail client hands off when online/a handler
+  exists).
+- A `wa.me`/`mailto:` link cannot attach files itself, so after clicking,
+  attach the downloaded PDF inside WhatsApp/your email before sending
+  (the app confirms with a toast). Missing/invalid phone or email stops
+  cleanly with a message to add it under Customers — no silent failure.
+- Internal production costs/profit are never included: share text is built
+  only from customer-facing figures (number, total, paid, due). Templates,
+  numbering, payments, records, settings and Drive sync are unchanged;
+  IndexedDB schema remains v1. Mobile/desktop layouts are undisturbed
+  (the buttons join the viewer's existing wrapping actions).
+
+Verified: unit 19/19 (incl. phone normalisation + message builders) ·
+new `tests/e2e-share.py` (wa.me URL + message contents, mailto recipient/
+subject/body, PDF `%PDF` download for both, no internal cost leaked even
+with a cost recorded, missing-contact handling, quotation exclusion) ·
+full regression (Stage 1/2, Navigation, Layout, Correction editing,
+Responsive, Finance, desktop-sidebar, two-device sync) all pass.
+Service-worker cache v12 -> v13. Drop-in replacement for v1.0.10.
+
 ## v1.0.10 — Desktop fixed sidebar navigation
 
 **Problem.** On desktop the horizontal navigation row was sticky under the

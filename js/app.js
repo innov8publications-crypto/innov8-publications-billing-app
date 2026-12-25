@@ -16,6 +16,7 @@ import {
 import { renderDocumentHTML, escapeHtml } from "./docTemplate.js";
 import { printDocument, downloadPdf } from "./pdf.js";
 import { syncNow, getSyncStatus, connectDrive, SyncNotConfiguredError } from "./sync.js";
+import { normalizeWhatsAppNumber, isUsableEmail, buildInvoiceWhatsAppMessage, buildInvoiceEmailMessage } from "./share.js";
 import { exportBackup, importBackup } from "./backup.js";
 
 const state = {
@@ -668,6 +669,70 @@ function updateTotalPreview() {
   }
 }
 
+// ---- Invoice sharing (WhatsApp / email) ----
+// Invoices only. Uses the customer's saved contact details and the existing
+// PDF download; no external messaging API. A wa.me/mailto link cannot attach
+// files by itself, so the PDF is downloaded on this device for the user to
+// attach in WhatsApp/their mail app before sending. Internal production
+// costs are never included (see js/share.js).
+function invoiceShareDetails(doc) {
+  const customer = custById(doc.customerId);
+  const paid = paidForDocument(state.payments, doc.id);
+  return {
+    customer,
+    businessName: state.settings.businessName || "Innov8 Publications",
+    customerName: customer?.name || doc.customerSnapshot?.name || "Customer",
+    invoiceNumber: doc.number || "",
+    totalLabel: fmtGHS(documentTotal(doc)),
+    paidLabel: paid > 0.005 ? fmtGHS(paid) : "",
+    amountDueLabel: fmtGHS(outstandingFor(doc, state.payments, state.documents)),
+  };
+}
+
+function downloadInvoicePdfForShare(doc, attachInLabel) {
+  downloadPdf(doc, state.settings, state.payments, state.documents)
+    .then((ok) => {
+      if (ok !== false) toast(`Invoice PDF downloaded. Attach it in ${attachInLabel}, then send.`);
+    })
+    .catch((err) => toast(err.message, "error"));
+}
+
+function shareInvoiceViaWhatsApp(doc) {
+  if (!doc || doc.type !== "invoice" || doc.status !== "issued") {
+    toast("WhatsApp sharing is available for issued invoices only.", "error");
+    return;
+  }
+  const d = invoiceShareDetails(doc);
+  const phone = normalizeWhatsAppNumber(d.customer?.phone || doc.customerSnapshot?.phone || "");
+  if (!phone) {
+    toast(`No valid WhatsApp number saved for ${d.customerName}. Add the customer's phone in Customers, then try again.`, "error");
+    return;
+  }
+  const url = `https://wa.me/${phone}?text=${encodeURIComponent(buildInvoiceWhatsAppMessage(d))}`;
+  // Open synchronously inside the click so popup blockers allow it, then
+  // start the PDF download for attachment.
+  const popup = window.open(url, "_blank", "noopener");
+  downloadInvoicePdfForShare(doc, "WhatsApp");
+  if (!popup) toast("WhatsApp popup was blocked. Allow popups for this site, then try again.", "error");
+}
+
+function shareInvoiceViaEmail(doc) {
+  if (!doc || doc.type !== "invoice" || doc.status !== "issued") {
+    toast("Email sharing is available for issued invoices only.", "error");
+    return;
+  }
+  const d = invoiceShareDetails(doc);
+  const email = String(d.customer?.email || "").trim();
+  if (!isUsableEmail(email)) {
+    toast(`No valid email saved for ${d.customerName}. Add the customer's email in Customers, then try again.`, "error");
+    return;
+  }
+  const { subject, body } = buildInvoiceEmailMessage(d);
+  const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  downloadInvoicePdfForShare(doc, "your email");
+  window.location.href = mailto;
+}
+
 async function documentViewer(id) {
   const doc = state.documents.find((d) => d.id === id);
   if (!doc) return;
@@ -694,6 +759,9 @@ async function documentViewer(id) {
         ${payable && doc.status === "issued" && balance > 0.005 ? `<button class="btn primary btn-lg" data-action="record-payment-for" data-id="${doc.id}">Record payment</button>` : ""}
         <button class="btn" data-action="print-document" data-id="${doc.id}">Print</button>
         <button class="btn" data-action="download-pdf" data-id="${doc.id}">Download PDF</button>
+        ${doc.type === "invoice" && doc.status === "issued" ? `
+        <button class="btn" data-action="share-whatsapp" data-id="${doc.id}">Send via WhatsApp</button>
+        <button class="btn" data-action="share-email" data-id="${doc.id}">Send via Email</button>` : ""}
         ${canEdit ? `<button class="btn" data-action="edit-document" data-id="${doc.id}">Edit</button>` : ""}
         <button class="btn danger" data-action="delete-document" data-id="${doc.id}">Delete</button>
         <button class="btn" data-action="modal-close">Close</button>
@@ -958,6 +1026,14 @@ document.addEventListener("click", async (e) => {
     case "download-pdf": {
       const d = state.documents.find((x) => x.id === id);
       await downloadPdf(d, state.settings, state.payments, state.documents);
+      break;
+    }
+    case "share-whatsapp": {
+      shareInvoiceViaWhatsApp(state.documents.find((x) => x.id === id));
+      break;
+    }
+    case "share-email": {
+      shareInvoiceViaEmail(state.documents.find((x) => x.id === id));
       break;
     }
     case "record-payment": paymentForm(); break;

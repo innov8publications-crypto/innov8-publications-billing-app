@@ -1,9 +1,10 @@
 // Unit tests for the pure domain logic (run: node --test tests/)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { round2, parseMoney, fmtMoney, docTotals, balanceOf, paymentStatus, isOverpayment, addDays, fmtDate, normalizeProductionCost, monthlyFinancialSummary } from "../js/core/money.js";
+import { round2, parseMoney, fmtMoney, fmtGHS, docTotals, balanceOf, paymentStatus, isOverpayment, addDays, fmtDate, normalizeProductionCost, monthlyFinancialSummary } from "../js/core/money.js";
 import { formatNumber, counterKey, yearCode, prefixFor } from "../js/core/numbering.js";
 import { mergeSnapshots } from "../js/sync.js";
+import { normalizeWhatsAppNumber, isUsableEmail, buildInvoiceWhatsAppMessage, buildInvoiceEmailMessage } from "../js/share.js";
 
 test("round2 rounds half-up to 2dp and fixes float traps", () => {
   assert.equal(round2(1.005), 1.01);
@@ -200,6 +201,44 @@ test("mergeSnapshots: blank remote Client ID never overwrites a populated local 
   const { merged } = mergeSnapshots(local, remote);
   assert.equal(merged.settings.businessName, "Remote newer"); // newest settings still win…
   assert.equal(merged.settings.googleClientId, "local-client.apps.googleusercontent.com"); // …but the populated ID survives
+});
+
+test("normalizeWhatsAppNumber: wa.me international digits", () => {
+  assert.equal(normalizeWhatsAppNumber("+233 24 745 3547"), "233247453547");
+  assert.equal(normalizeWhatsAppNumber("0247453547"), "233247453547");
+  assert.equal(normalizeWhatsAppNumber("233247453547"), "233247453547");
+  assert.equal(normalizeWhatsAppNumber("00233 247 453 547"), "233247453547");
+  assert.equal(normalizeWhatsAppNumber("+1 (555) 010-2030"), "15550102030");
+  assert.equal(normalizeWhatsAppNumber(""), "");
+  assert.equal(normalizeWhatsAppNumber("123"), "");
+  assert.equal(normalizeWhatsAppNumber("not a phone"), "");
+});
+
+test("invoice share messages: number, amounts and customer; never internal cost", () => {
+  const fields = {
+    businessName: "Innov8 Publications", customerName: "SACO Ghana",
+    invoiceNumber: "INV-26-0001", totalLabel: fmtGHS(6550), paidLabel: fmtGHS(1000),
+    amountDueLabel: fmtGHS(5550),
+    // Even if a caller passes a whole document, cost fields are ignored:
+    productionCost: 987654, productionCostDate: "2026-06-15",
+  };
+  const wa = buildInvoiceWhatsAppMessage(fields);
+  assert.match(wa, /Hello SACO Ghana/);
+  assert.match(wa, /invoice INV-26-0001/);
+  assert.match(wa, /Invoice total: GH₵ 6,550\.00/);
+  assert.match(wa, /Amount due: GH₵ 5,550\.00/);
+  assert.ok(!wa.includes("987654") && !wa.includes("987,654") && !/cost|profit/i.test(wa));
+
+  const mail = buildInvoiceEmailMessage(fields);
+  assert.match(mail.subject, /INV-26-0001/);
+  assert.match(mail.subject, /amount due GH₵ 5,550\.00/);
+  assert.match(mail.body, /Dear SACO Ghana/);
+  assert.match(mail.body, /Amount paid: GH₵ 1,000\.00/);
+  assert.ok(!mail.body.includes("987654") && !/cost|profit/i.test(mail.body));
+
+  assert.equal(isUsableEmail("a@b.co"), true);
+  assert.equal(isUsableEmail("not-an-email"), false);
+  assert.equal(isUsableEmail(""), false);
 });
 
 test("mergeSnapshots tombstone for one record never drops unrelated records", () => {
