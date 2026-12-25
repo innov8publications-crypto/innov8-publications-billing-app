@@ -297,6 +297,42 @@ main {
 .items-editor input[data-field="qty"] { max-width: 90px; }
 .items-editor input[data-field="unitPrice"] { max-width: 130px; }
 
+/* ---------- Opening splash ---------- */
+/* Brief (~2s) animated launch screen: existing app background, the
+   untouched existing logo fades in while gently scaling to final size,
+   the app name reveals beneath it, then the splash fades into the
+   dashboard. No glow/shadow effects on the logo. pointer-events is none
+   so the dashboard underneath is never blocked or delayed; removal is
+   driven by the tiny inline timer in index.html. */
+.splash {
+  position: fixed; inset: 0; z-index: 9999;
+  /* White = the app's surface colour and the logo asset's own background,
+     so the untouched logo sits seamlessly with no visible image box. */
+  background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+  transition: opacity .5s ease;
+}
+.splash-leave { opacity: 0; }
+.splash-inner { display: flex; flex-direction: column; align-items: center; gap: 1.1rem; padding: 1rem; }
+.splash-logo {
+  width: clamp(150px, 36vw, 230px); height: auto; display: block;
+  opacity: 0; transform: scale(.92);
+  animation: splash-logo-in .9s ease-out .1s forwards;
+}
+.splash-title {
+  font-size: clamp(1.3rem, 5vw, 1.8rem); font-weight: 700; letter-spacing: .16em; text-indent: .16em;
+  color: var(--ink); text-align: center;
+  opacity: 0; transform: translateY(10px);
+  animation: splash-title-in .6s ease-out .55s forwards;
+}
+@keyframes splash-logo-in { to { opacity: 1; transform: scale(1); } }
+@keyframes splash-title-in { to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .splash { transition-duration: .25s; }
+  .splash-logo, .splash-title { animation: none; opacity: 1; transform: none; }
+}
+
 /* ---------- Modal / viewer / toasts ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(24, 34, 42, .5); z-index: 50;

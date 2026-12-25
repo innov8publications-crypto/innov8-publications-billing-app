@@ -1,5 +1,28 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.17 — Animated opening splash screen
+
+**A professional animated opening screen on every launch.** When the app
+opens or is relaunched, INNOV8 BILLING now plays a brief (~2 second)
+splash: the existing app surface appears, the existing Innov8
+Publications logo fades in while gently scaling to its final size, the
+text "INNOV8 BILLING" reveals beneath it, and the splash fades smoothly
+into the dashboard. The logo is the exact existing asset — colours and
+proportions untouched, no glow, halo or added effects (the splash uses
+the app's white surface colour, which is also the logo's own background,
+so it sits seamlessly). The animation is pure CSS with a tiny inline
+timer — no libraries or external services — works fully offline (the
+logo was already service-worker precached), and never blocks the
+dashboard underneath (it is pointer-transparent and finishes within
+~2s). Users with reduced-motion settings see the final branding
+statically and the splash dismisses in about half a second. The layout
+adapts to desktop and phone screens alike.
+
+**Nothing else changes.** Dashboard, navigation, document windows,
+invoice functionality, calculations, PDF output, sharing, synchronisation
+and the database (schema v1, no migration) are untouched, as is all
+existing branding.
+
 ## v1.0.16 — Resizable invoice & quotation editor windows
 
 **One focused desktop adjustment.** The **invoice and quotation**

@@ -12,6 +12,27 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <!-- Opening splash (~2s, every launch): existing background, existing
+       logo fade/scale-in, title reveal, fade to dashboard. Pure CSS
+       animation; the inline timer below only removes the node. The
+       splash never blocks input (pointer-events: none in CSS). -->
+  <div id="splash" class="splash" aria-hidden="true">
+    <div class="splash-inner">
+      <img class="splash-logo" src="assets/logo.png" alt="">
+      <div class="splash-title">INNOV8 BILLING</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var splash = document.getElementById("splash");
+      if (!splash) return;
+      var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var hold = reduced ? 250 : 1450;
+      var fade = reduced ? 250 : 500;
+      setTimeout(function () { splash.classList.add("splash-leave"); }, hold);
+      setTimeout(function () { splash.remove(); }, hold + fade + 80);
+    })();
+  </script>
   <div class="app-layout">
     <aside class="sidebar">
       <header class="topbar">
