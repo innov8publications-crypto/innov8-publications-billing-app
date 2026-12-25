@@ -85,10 +85,17 @@ export function mergeSnapshots(local, remote) {
     else if ((cur.next || 0) < safeNext) counters.set(key, { ...cur, next: safeNext });
   }
   merged.counters = [...counters.values()];
-  // Settings: newest wins, same rule as records.
+  // Settings: newest wins, same rule as records — with one safety guard.
+  // A populated local Client ID must never be blanked by a newer remote
+  // settings snapshot that happens to carry an empty one: syncNow() would
+  // then apply that blank value locally and the upload step would fail as
+  // "not configured" even though the user sees the ID in Settings.
   const ls = local?.settings;
   const rs = remote?.settings;
   merged.settings = isNewer(rs, ls) ? rs : ls;
+  if (!merged.settings?.googleClientId && ls?.googleClientId) {
+    merged.settings = { ...(merged.settings || ls), googleClientId: ls.googleClientId };
+  }
   // Preserve the envelope fields so the merged snapshot passes applySnapshot
   // validation (schemaVersion must survive a merge — restore depends on it).
   merged.schemaVersion = SYNC_SCHEMA_VERSION;
@@ -179,17 +186,58 @@ export async function loadGis() {
 let tokenClientId = "";
 // Single in-flight token request. Both the success callback and the GIS
 // error callback settle the same promise (previously a cancelled popup
-// threw inside error_callback and the promise hung forever).
+// threw inside error_callback and the promise hung forever). Concurrent
+// callers (manual Sync now + the 10-minute timer, say) share that one
+// promise instead of overwriting each other's pending request.
 let pendingRequest = null;
 
-function handleTokenError(err) {
+function settlePending(error, token) {
   const pending = pendingRequest;
   pendingRequest = null;
-  if (err?.type === "popup_closed" || err?.type === "cancelled" || err?.type === "access_denied") {
-    pending?.reject(new Error("Google sign-in was cancelled. Reconnect Google Drive to try again."));
-  } else {
-    pending?.reject(new Error(`Google sign-in error: ${err?.type || "unknown"}. Check the Client ID and authorised JavaScript origins.`));
+  if (!pending) return;
+  if (error) pending.reject(error);
+  else pending.resolve(token);
+}
+
+function tokenErrorMessage(code, description = "") {
+  const detail = description && !/popup window (closed|is closed)/i.test(description)
+    ? ` (${String(description).slice(0, 160)})` : "";
+  switch (code) {
+    case "popup_failed_to_open":
+      // NOT a Client ID / origin problem: the browser blocked the popup,
+      // usually because requestAccessToken ran outside a user gesture.
+      return "Google sign-in popup was blocked. Allow popups for this site, then try Sync now again.";
+    case "popup_closed":
+    case "cancelled":
+      return "Google sign-in was cancelled or the popup was closed. Use Connect Google Drive to try again.";
+    case "access_denied":
+      return "Google access was denied. Approve the Drive permission for this app, then try again.";
+    case "immediate_failed":
+    case "consent_required":
+    case "interaction_required":
+      return "Google sign-in needs approval again. Use Connect Google Drive, then Sync now.";
+    case "invalid_client":
+      return `Google rejected the OAuth Client ID${detail}. Check that the pasted ID is the Web application client from this project.`;
+    case "origin_mismatch":
+    case "idpiframe_initialization_failed":
+      return `Google did not recognise this site's origin${detail}. Add ${window.location.origin} under Authorised JavaScript origins (scheme + host + port only, no path), wait a few minutes, then try again.`;
+    default:
+      return `Google sign-in failed (${code || "unknown"})${detail}. Try Connect Google Drive again.`;
   }
+}
+
+function handleTokenResponse(resp) {
+  if (resp?.access_token) {
+    accessToken = resp.access_token;
+    tokenExpiry = Date.now() + (Number(resp.expires_in || 3600) - 120) * 1000;
+    settlePending(null, accessToken);
+  } else {
+    settlePending(new Error(tokenErrorMessage(resp?.error, resp?.error_description)));
+  }
+}
+
+function handleTokenError(err) {
+  settlePending(new Error(tokenErrorMessage(err?.type || err?.error, err?.details || err?.message || "")));
 }
 
 function initTokenClient(clientId) {
@@ -199,34 +247,30 @@ function initTokenClient(clientId) {
   tokenClient = window.google.accounts.oauth2.initTokenClient({
     client_id: clientId,
     scope: DRIVE_SCOPE,
-    callback: () => {}, // wired per-request below
+    callback: handleTokenResponse,
     error_callback: handleTokenError,
   });
+  // Some GIS builds / test doubles read `client.callback` at response time;
+  // point it at the same stable handler (harmless when already captured).
+  try { tokenClient.callback = handleTokenResponse; } catch { /* config callback still applies */ }
   return tokenClient;
 }
 
 export function requestAccessToken({ prompt = "" } = {}) {
-  return new Promise((resolve, reject) => {
+  if (pendingRequest) return pendingRequest.promise;
+  let resolvePromise;
+  let rejectPromise;
+  const promise = new Promise((resolve, reject) => { resolvePromise = resolve; rejectPromise = reject; });
+  pendingRequest = { resolve: resolvePromise, reject: rejectPromise, promise };
+  try {
     initTokenClient(currentClientId);
-    pendingRequest = { resolve, reject };
-    tokenClient.callback = (resp) => {
-      const pending = pendingRequest;
-      pendingRequest = null;
-      if (resp?.access_token) {
-        accessToken = resp.access_token;
-        tokenExpiry = Date.now() + (Number(resp.expires_in || 3600) - 120) * 1000;
-        pending?.resolve(accessToken);
-      } else {
-        pending?.reject(new Error("Google did not return an access token."));
-      }
-    };
-    try {
-      tokenClient.requestAccessToken({ prompt });
-    } catch (err) {
-      pendingRequest = null;
-      reject(err);
-    }
-  });
+    try { tokenClient.callback = handleTokenResponse; } catch { /* config callback still applies */ }
+    tokenClient.requestAccessToken({ prompt });
+  } catch (err) {
+    pendingRequest = null;
+    rejectPromise(err instanceof Error ? err : new Error(String(err)));
+  }
+  return promise;
 }
 
 let currentClientId = "";
@@ -234,24 +278,26 @@ let currentClientId = "";
 export async function connectDrive() {
   const settings = await getSettings();
   if (!settings.googleClientId) throw new SyncNotConfiguredError();
+  if (settings.googleClientId !== tokenClientId) { accessToken = null; tokenExpiry = 0; }
   currentClientId = settings.googleClientId;
   await loadGis();
   await requestAccessToken({ prompt: "consent" });
   return true;
 }
 
-async function ensureToken() {
+async function ensureToken({ interactive = false } = {}) {
   const settings = await getSettings();
   if (!settings.googleClientId) throw new SyncNotConfiguredError();
+  // A cached token belongs to the Client ID it was minted for; never reuse
+  // it after the configured ID changes.
+  if (settings.googleClientId !== tokenClientId) { accessToken = null; tokenExpiry = 0; }
   currentClientId = settings.googleClientId;
   await loadGis();
   if (accessToken && Date.now() < tokenExpiry) return accessToken;
-  // Try silent first; if it fails the user may need to approve again.
-  try {
-    await requestAccessToken({ prompt: "" });
-  } catch {
-    await requestAccessToken({ prompt: "consent" });
-  }
+  // Manual Sync now / Connect come from a click: ask for consent directly
+  // so the popup opens inside the user gesture. Background sync stays
+  // silent-only and never surprises the user with a popup.
+  await requestAccessToken({ prompt: interactive ? "consent" : "" });
   return accessToken;
 }
 
@@ -381,15 +427,33 @@ export async function driveUpload(snapshot) {
 
 // ---------- Orchestration ----------
 
-export async function syncNow({ force = false } = {}) {
+// One sync at a time: a manual Sync now while the 10-minute timer is already
+// running (or a double-click) joins the in-flight run instead of starting a
+// second token popup / Drive transfer that could clobber the first.
+let syncInFlight = null;
+
+export function syncNow(options = {}) {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = syncNowOnce(options).finally(() => { syncInFlight = null; });
+  return syncInFlight;
+}
+
+async function syncNowOnce({ force = false, interactive = false } = {}) {
   const settings = await getSettings();
   if (!settings.googleClientId) throw new SyncNotConfiguredError();
   if (!settings.syncEnabled && !force) {
     return { skipped: true, reason: "Sync is switched off in Settings." };
   }
+  // Manual Sync now: obtain/refresh the token FIRST, while the click's user
+  // activation is still fresh, before any snapshot building or Drive calls.
+  // (Deferring the popup until after those awaits made browsers block it,
+  // and the old error mapping then wrongly blamed the Client ID / origins.)
+  if (interactive) await ensureToken({ interactive: true });
   const deviceId = await getDeviceId();
   const local = await buildLocalSnapshot(deviceId);
   const remote = await driveDownload().catch((err) => {
+    // Keep configuration errors recognisable; wrap only transport failures.
+    if (err instanceof SyncNotConfiguredError) throw err;
     throw new Error(`Could not reach Google Drive: ${err.message}`);
   });
   const { merged, conflicts } = remote

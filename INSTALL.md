@@ -86,8 +86,8 @@ Sync needs **one free credential from you**: a Google OAuth 2.0 Client ID.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**
    → Application type: **Web application**.
 4. Under **Authorised JavaScript origins**, add:
-   - `https://<your-username>.github.io` (if you used Option A)
-   - `http://localhost:8000` (for local testing)
+   - `https://<your-username>.github.io` (if you used Option A — Settings shows your exact origin)
+   - `http://localhost:8000` and `http://localhost` (for local testing)
 5. Copy the **Client ID** (ends in `.apps.googleusercontent.com`).
 6. In INNOV8 BILLING → **Settings → Google Drive sync**: paste the Client ID,
    tick *Enable automatic sync*, click **Connect Google Drive** and approve.

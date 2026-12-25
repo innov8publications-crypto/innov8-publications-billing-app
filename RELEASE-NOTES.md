@@ -1,5 +1,61 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.9 — “Sync now” sign-in repair (no credential changes)
+
+**Investigation.** v1.0.8 did not change OAuth initialisation, scopes, or how
+the Client ID is read/saved (`js/app.js` was byte-identical; `js/sync.js`
+GIS/token code was unchanged — diff-verified). The “Setup: …” paragraph in
+Settings is static help text, not an error. Two app defects could nevertheless
+produce a setup-style failure even with a correct Client ID populated on both
+devices:
+
+1. **Deferred, misreported sign-in popup.** Manual Sync now first fell through
+   to `ensureToken()` only after loading the local snapshot and starting Drive
+   calls, and it tried a silent request first. Google’s token flow expects a
+   user-gesture popup; when the browser blocks that popup GIS returns
+   `popup_failed_to_open`, which the old error mapping wrongly reported as
+   “Check the Client ID and authorised JavaScript origins.”
+2. **Blank remote Client ID could overwrite a populated local one.** Settings
+   merged newest-wins with no guard: a newer remote settings snapshot carrying
+   an empty `googleClientId` replaced the local value when the merged snapshot
+   was applied, after which the upload step threw “not configured” even though
+   the ID was visible/populated in Settings.
+
+**Fix.**
+
+- Manual **Sync now** is now an interactive sync: it obtains/refreshes the
+  Drive token first (prompt `consent`, inside the click) before snapshot
+  building or any Drive transfer. Background/online sync remains silent-only
+  and never opens a surprise popup.
+- Token handling uses stable GIS config callbacks (`callback` /
+  `error_callback`), a single in-flight token promise, and a single in-flight
+  sync run (timer + manual clicks can no longer clobber each other). A cached
+  token is discarded when the configured Client ID changes. OAuth callback
+  errors (`access_denied`, `origin_mismatch`, `invalid_client`, …) are now
+  reported distinctly; a blocked popup says so and no longer blames setup.
+- Settings merge preserves a populated local Client ID: if the winning remote
+  settings carry a blank ID, the local ID is kept (other newest settings
+  fields still win). All IndexedDB records are preserved — apply remains
+  additive puts-by-ID, never a clear/reset.
+- Settings help now prints this site’s exact `location.origin` to copy into
+  Authorised JavaScript origins (scheme + host + port, no trailing path).
+  No Google project or Client ID recreation is required.
+- No changes to IndexedDB schema (v1), sync schema (v1), Drive scope
+  (`drive.appdata`), numbering, payments, documents or templates.
+
+**Deployment.** Deploy to the same GitHub Pages URL, hard-refresh / reopen on
+PC and phone so cache v11 replaces v10, keep local data untouched, then run
+**Sync now** on each device. If Google ever reports an origin problem, compare
+the exact origin now shown in Settings character-for-character under the same
+Web client’s Authorised JavaScript origins (no path); allow popups if the
+blocked-popup message appears.
+
+Verified: unit 17/17 (incl. blank-Client-ID merge guard) · Stage 1 17/17 ·
+Navigation 26/26 · Stage 2 41/41 · Layout all pass · Correction editing 24/24 ·
+Responsive · Finance · two-device sync suite all pass · token-error mapping
+checks (blocked popup / origin mismatch / denied) · HTTPS
+GitHub-Pages-style origin sync converged with no page errors.
+
 ## v1.0.8 — Urgent Google Drive sync repair
 
 **Root cause.** The pure snapshot merge was sound, but updating an existing

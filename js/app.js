@@ -401,7 +401,7 @@ function viewSettings() {
       <button class="btn" type="button" data-action="drive-connect">Connect Google Drive</button>
       <button class="btn primary" type="button" data-action="drive-sync">Sync now</button>
     </div>
-    <p class="muted small">Setup: Google Cloud Console → enable Drive API → OAuth 2.0 Client ID (Web) → add your site (and http://localhost:8000) as JavaScript origins. See ARCHITECTURE.md.</p>
+    <p class="muted small">Setup: Google Cloud Console → enable Drive API → OAuth 2.0 Client ID (Web) → add this site's exact origin, <strong>${escapeHtml(window.location.origin)}</strong>, under Authorised JavaScript origins (scheme + host + port only, no path — for local testing that is http://localhost:8000). See ARCHITECTURE.md.</p>
   </form>
 
   <section class="panel">
@@ -992,7 +992,7 @@ document.addEventListener("click", async (e) => {
       try {
         const f = new FormData($("#sync-form"));
         await saveSettings({ googleClientId: String(f.get("googleClientId") || "").trim(), syncEnabled: !!f.get("syncEnabled") }, state.deviceId);
-        const result = await syncNow({ force: true });
+        const result = await syncNow({ force: true, interactive: true });
         if (result.skipped) toast(result.reason, "error");
         else { toast(result.conflicts ? `Sync complete — ${result.conflicts} conflict(s) resolved (newest kept).` : "Sync complete."); await refreshData(); render(); }
       } catch (err) { toast(err.message, "error"); }

@@ -147,7 +147,7 @@ Drafts carry **no number**. Clicking **Issue** allocates the next number and fre
 Nothing in the app *requires* Google to work — offline use is complete. For Drive sync, you must (once, ~10 minutes, free):
 
 1. Google Cloud Console → create a project → enable the **Google Drive API**.
-2. Create an **OAuth 2.0 Client ID** (type: Web application). Add authorised JavaScript origins: `http://localhost:8000` for testing and `https://<your-host>` for the deployed site. **PWA install and real OAuth require HTTPS** (localhost is exempt for testing).
+2. Create an **OAuth 2.0 Client ID** (type: Web application). Add authorised JavaScript origins: `http://localhost:8000` and `http://localhost` for testing and the deployed site's exact origin (scheme + host + port, no path — shown in Settings) for production. **PWA install and real OAuth require HTTPS** (localhost is exempt for testing).
 3. Paste the Client ID into **Settings → Google Drive sync**, then **Connect Google Drive**.
 
 Also confirm in Settings: the second phone number shown in the sample banner (`+233 233 233087`) differs from the brief (`+233 208 662363`) — the app ships with the brief's numbers, all editable.

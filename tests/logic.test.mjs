@@ -192,6 +192,16 @@ test("mergeSnapshots counter never falls behind an existing issued number", () =
   assert.equal(merged.counters.find((c) => c.key === "RCP-26").next, 8);
 });
 
+test("mergeSnapshots: blank remote Client ID never overwrites a populated local one", () => {
+  const local = { customers: [], documents: [], payments: [], counters: [],
+    settings: { id: "app", businessName: "Local", googleClientId: "local-client.apps.googleusercontent.com", updatedAt: 100, version: 1 } };
+  const remote = { customers: [], documents: [], payments: [], counters: [],
+    settings: { id: "app", businessName: "Remote newer", googleClientId: "", updatedAt: 200, version: 2 } };
+  const { merged } = mergeSnapshots(local, remote);
+  assert.equal(merged.settings.businessName, "Remote newer"); // newest settings still win…
+  assert.equal(merged.settings.googleClientId, "local-client.apps.googleusercontent.com"); // …but the populated ID survives
+});
+
 test("mergeSnapshots tombstone for one record never drops unrelated records", () => {
   const local = { customers: [], payments: [], counters: [], settings: null, documents: [
     { id: "keep", type: "invoice", number: "INV-26-0002", status: "issued", updatedAt: 100, version: 1, deviceId: "A" },
