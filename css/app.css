@@ -263,6 +263,17 @@ main {
 .form .check input { width: auto; margin: 0; }
 .file-btn { display: inline-block; text-align: center; }
 
+/* Sharing message templates (Settings) */
+.share-template { border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1.1rem; margin-bottom: 1rem; background: #fdfefe; }
+.share-template-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.share-template-head h3 { margin: 0; font-size: 1rem; }
+.share-template h4 { margin: .7rem 0 .4rem; font-size: .9rem; }
+.share-preview {
+  margin: 0; padding: .8rem .95rem; border: 1px solid #e3efe7; border-radius: 12px;
+  background: #f8fbf9; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: inherit; font-size: .92rem; line-height: 1.5; max-height: 260px; overflow: auto;
+}
+
 .table { width: 100%; border-collapse: collapse; background: #fff; }
 .table th, .table td { padding: .7rem .75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 .table thead th { background: #eef6f2; font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; color: var(--slate); }
@@ -296,6 +307,37 @@ main {
 .viewer-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; margin-bottom: 1rem; }
 .viewer-head h2 { margin: 0; }
 .viewer-scroll { border: 1px solid var(--border); border-radius: 12px; overflow: auto; max-height: calc(100vh - 12rem); background: #fff; }
+
+/* Desktop windows (>720px only): compact, viewport-fitting modals with
+   side-by-side fields and sticky action bars, so forms/viewers need little
+   or no scrolling at common PC resolutions. Mobile modal rules below are
+   untouched. */
+@media (min-width: 721px) {
+  .modal {
+    width: min(840px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 2rem);
+    padding: 1rem 1.1rem 1.1rem;
+  }
+  .modal h2 { margin-bottom: .6rem; }
+  .modal .form label { margin-bottom: .55rem; }
+  .modal .form input, .modal .form select { min-height: 40px; padding: .5rem .7rem; }
+  .modal .form textarea { padding: .5rem .7rem; }
+  #customer-form { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; align-items: start; }
+  #customer-form label:nth-child(5), #customer-form label:nth-child(6), #customer-form .actions { grid-column: 1 / -1; }
+  #payment-form { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; align-items: start; }
+  #payment-form label:first-child, #payment-form label:nth-child(6), #payment-form .check,
+  #payment-form p, #payment-form .actions { grid-column: 1 / -1; }
+  .modal .form .actions {
+    position: sticky; bottom: -1.1rem; z-index: 3; background: #fff;
+    padding: .65rem 0 .1rem; border-top: 1px solid #edf3ef;
+  }
+  .viewer-head {
+    position: sticky; top: -1rem; z-index: 3; background: #fff;
+    padding: .15rem 0 .55rem; margin-bottom: .7rem;
+  }
+  .viewer-scroll { max-height: calc(100dvh - 10.75rem); }
+  .items-editor th, .items-editor td { padding: .3rem; }
+  .items-editor input { min-height: 38px; padding: .45rem .6rem; }
+}
 /* Preview-only fit-to-width scaling. The document sheet keeps its natural
    794px A4 proportions inside .doc-preview-inner; JavaScript scales that
    fixed-size sheet down to the viewer width. This wrapper exists only in

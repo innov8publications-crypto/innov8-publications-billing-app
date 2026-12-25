@@ -1,5 +1,58 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.12 — Extended sharing, message templates & desktop windows
+
+**Part 1 — Sharing for invoices, receipts and quotations.** The viewer
+WhatsApp/Email buttons (v1.0.11) now cover **issued invoices, issued
+receipts and issued quotations** (pro-formas/credit notes/drafts excluded).
+Each uses the customer's saved phone (Ghana numbers normalised to
+international `wa.me` digits) or saved email, opens WhatsApp/`mailto:` with
+a prefilled professional message, and downloads the existing PDF with the
+correct filename (`INV-26-0001.pdf`, `RCP-26-0001.pdf`, `QTN-26-0001.pdf`)
+for manual attachment — a toast confirms this, nothing is sent
+automatically, and a per-document guard prevents duplicate downloads from
+rapid repeat clicks. Missing/invalid contacts fail cleanly with guidance.
+Internal production costs/profit are never included.
+
+**Part 2 — Editable Sharing Messages.** Settings gains a **Sharing
+Messages** section with six independent templates (Invoice/Receipt/
+Quotation × WhatsApp/Email; email templates have editable subject + body),
+live sample previews, Save, and per-template Restore-default. Placeholders:
+`{business_name} {customer_name} {document_number} {invoice_number}
+{document_date} {total_amount} {amount_paid} {amount_due} {payment_method}`
+plus `{valid_until}` (quotations, from the validity days), `{payment_date}`
+and `{due_date}` where available. Unavailable values are dropped cleanly —
+no broken placeholders or dangling labels. Receipt templates receive real
+payment information (amount received, method, date, source invoice and its
+remaining balance). Templates live inside the existing settings record
+(`settings.shareTemplates` in IndexedDB schema v1 — no restructuring), so
+they persist across reloads/upgrades and synchronise with the existing
+Google Drive settings snapshot; a merge guard stops an older remote
+settings snapshot from wiping locally saved templates.
+
+**Part 3 — Desktop window refinement (>720px only).** Modals (document
+create/edit for invoices, receipts, quotations, pro-formas, credit notes;
+customer and payment forms; viewers) now fit the viewport
+(`max-height: calc(100dvh - 2rem)`, width capped at 840px), use tighter
+padding/spacing, lay related fields side by side (customer/payment forms
+become two-column; document forms already were), and keep action bars
+visible via sticky footers/headers with scrolling contained inside the
+window. Mobile/Android layouts, navigation and form behaviour are
+untouched; visual identity, PDF designs, numbering, payments/financial
+summaries, records and Drive sync are unchanged.
+
+Verified: unit 21/21 (incl. template merge/render/placeholder cleanup and
+sync-guard tests) · extended `tests/e2e-share.py` (all three document
+types, correct filenames and `%PDF` downloads, receipt payment info,
+quotation validity, duplicate-download guard, no internal-cost leakage,
+missing contacts, template edit/preview/save/reload/use/restore) ·
+new `tests/e2e-desktop-windows.py` at 1366×768, 1440×900, 1920×1080
+(modals fit viewport, side-by-side fields, visible actions) + mobile
+stacked-form check · full regression (Stage 1/2, Navigation, Layout,
+Correction editing, Responsive, Finance, desktop sidebar, two-device
+sync) all pass. Service-worker cache v13 -> v14. Drop-in replacement
+for v1.0.11.
+
 ## v1.0.11 — Invoice sharing via WhatsApp & Email
 
 Two simple buttons on the viewer for **issued invoices only**:

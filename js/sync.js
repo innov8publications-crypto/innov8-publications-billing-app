@@ -96,6 +96,11 @@ export function mergeSnapshots(local, remote) {
   if (!merged.settings?.googleClientId && ls?.googleClientId) {
     merged.settings = { ...(merged.settings || ls), googleClientId: ls.googleClientId };
   }
+  // Same guard for sharing templates: a newer remote settings snapshot from
+  // before templates existed must not wipe templates saved on this device.
+  if (!merged.settings?.shareTemplates && ls?.shareTemplates) {
+    merged.settings = { ...(merged.settings || ls), shareTemplates: ls.shareTemplates };
+  }
   // Preserve the envelope fields so the merged snapshot passes applySnapshot
   // validation (schemaVersion must survive a merge — restore depends on it).
   merged.schemaVersion = SYNC_SCHEMA_VERSION;

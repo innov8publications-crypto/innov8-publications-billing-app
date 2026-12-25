@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { round2, parseMoney, fmtMoney, fmtGHS, docTotals, balanceOf, paymentStatus, isOverpayment, addDays, fmtDate, normalizeProductionCost, monthlyFinancialSummary } from "../js/core/money.js";
 import { formatNumber, counterKey, yearCode, prefixFor } from "../js/core/numbering.js";
 import { mergeSnapshots } from "../js/sync.js";
-import { normalizeWhatsAppNumber, isUsableEmail, buildInvoiceWhatsAppMessage, buildInvoiceEmailMessage } from "../js/share.js";
+import {
+  normalizeWhatsAppNumber, isUsableEmail, buildInvoiceWhatsAppMessage, buildInvoiceEmailMessage,
+  getShareTemplates, renderShareTemplate, buildShareMessage, sampleShareValuesFor, DEFAULT_SHARE_TEMPLATES,
+} from "../js/share.js";
 
 test("round2 rounds half-up to 2dp and fixes float traps", () => {
   assert.equal(round2(1.005), 1.01);
@@ -239,6 +242,56 @@ test("invoice share messages: number, amounts and customer; never internal cost"
   assert.equal(isUsableEmail("a@b.co"), true);
   assert.equal(isUsableEmail("not-an-email"), false);
   assert.equal(isUsableEmail(""), false);
+});
+
+test("share templates: defaults merge, placeholders replace, blanks drop cleanly", () => {
+  const defs = getShareTemplates({});
+  assert.match(defs.invoiceWhatsApp, /\{invoice_number\}/);
+  assert.match(defs.receiptEmail.subject, /\{document_number\}/);
+  assert.match(defs.quotationEmail.body, /\{valid_until\}/);
+
+  // A partial saved set falls back per-piece to defaults.
+  const merged = getShareTemplates({ shareTemplates: {
+    invoiceWhatsApp: "Hi {customer_name} — balance {amount_due}",
+    receiptEmail: { subject: "Custom subject", body: "" },
+  } });
+  assert.equal(merged.invoiceWhatsApp, "Hi {customer_name} — balance {amount_due}");
+  assert.equal(merged.invoiceEmail.subject, DEFAULT_SHARE_TEMPLATES.invoiceEmail.subject);
+  assert.equal(merged.receiptEmail.subject, "Custom subject");
+  assert.equal(merged.receiptEmail.body, DEFAULT_SHARE_TEMPLATES.receiptEmail.body);
+
+  // Unavailable values leave no broken placeholders or dangling labels.
+  const rendered = renderShareTemplate(
+    "Hello {customer_name},\nAmount due: {amount_due}\nMethod: {payment_method}\nRef {unknown_thing} end\nBye",
+    { customer_name: "Ama" },
+  );
+  assert.ok(!rendered.includes("{"), rendered);
+  assert.ok(!rendered.includes("Amount due") && !rendered.includes("Method"), rendered);
+  assert.match(rendered, /Hello Ama/);
+
+  // Sample previews render fully for all three document types.
+  for (const [doc, num] of [["invoice", "INV-26-0001"], ["receipt", "RCP-26-0001"], ["quotation", "QTN-26-0001"]]) {
+    const values = sampleShareValuesFor(doc, "Innov8 Publications");
+    const wa = buildShareMessage({ docType: doc, channel: "whatsapp", templates: defs, values });
+    const mail = buildShareMessage({ docType: doc, channel: "email", templates: defs, values });
+    assert.ok(!wa.includes("{") && !mail.subject.includes("{") && !mail.body.includes("{"), doc);
+    assert.match(wa + mail.body, new RegExp(num.replace("-", "\\-")));
+  }
+  const q = buildShareMessage({ docType: "quotation", channel: "whatsapp", templates: defs, values: sampleShareValuesFor("quotation") });
+  assert.match(q, /Valid until: 9\/6\/2026/);
+  const r = buildShareMessage({ docType: "receipt", channel: "email", templates: defs, values: sampleShareValuesFor("receipt") });
+  assert.match(r.body, /MTN MoMo/);
+  assert.match(r.body, /Amount received: GH₵ 1,000\.00/);
+});
+
+test("mergeSnapshots: local share templates survive a newer remote settings without them", () => {
+  const local = { customers: [], documents: [], payments: [], counters: [],
+    settings: { id: "app", updatedAt: 100, shareTemplates: { invoiceWhatsApp: "mine" } } };
+  const remote = { customers: [], documents: [], payments: [], counters: [],
+    settings: { id: "app", businessName: "Remote", updatedAt: 200 } };
+  const { merged } = mergeSnapshots(local, remote);
+  assert.equal(merged.settings.businessName, "Remote");
+  assert.equal(merged.settings.shareTemplates.invoiceWhatsApp, "mine");
 });
 
 test("mergeSnapshots tombstone for one record never drops unrelated records", () => {

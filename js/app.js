@@ -16,7 +16,10 @@ import {
 import { renderDocumentHTML, escapeHtml } from "./docTemplate.js";
 import { printDocument, downloadPdf } from "./pdf.js";
 import { syncNow, getSyncStatus, connectDrive, SyncNotConfiguredError } from "./sync.js";
-import { normalizeWhatsAppNumber, isUsableEmail, buildInvoiceWhatsAppMessage, buildInvoiceEmailMessage } from "./share.js";
+import {
+  normalizeWhatsAppNumber, isUsableEmail, SHARE_TEMPLATES, SHARE_PLACEHOLDERS,
+  DEFAULT_SHARE_TEMPLATES, getShareTemplates, renderShareTemplate, buildShareMessage, sampleShareValuesFor,
+} from "./share.js";
 import { exportBackup, importBackup } from "./backup.js";
 
 const state = {
@@ -363,6 +366,69 @@ function viewPayments() {
 
 // ---------------- Settings ----------------
 
+function sharePreviewText(meta, templates) {
+  const values = sampleShareValuesFor(meta.doc, state.settings.businessName);
+  const rendered = buildShareMessage({ docType: meta.doc, channel: meta.channel, templates, values });
+  return meta.channel === "email" ? `Subject: ${rendered.subject}\n\n${rendered.body}` : rendered;
+}
+
+function updateSharePreview(container) {
+  if (!container) return;
+  const meta = SHARE_TEMPLATES.find((t) => t.key === container.dataset.template);
+  if (!meta) return;
+  const get = (field) => container.querySelector(`[data-share-field="${field}"]`)?.value || "";
+  const own = meta.channel === "email"
+    ? { [meta.key]: { subject: get("subject"), body: get("body") } }
+    : { [meta.key]: get("body") };
+  const templates = { ...getShareTemplates(state.settings), ...own };
+  const preview = container.querySelector("[data-share-preview]");
+  if (preview) preview.textContent = sharePreviewText(meta, templates);
+}
+
+function readShareTemplatesFromForm(form) {
+  const templates = getShareTemplates(state.settings);
+  for (const meta of SHARE_TEMPLATES) {
+    const container = form.querySelector(`.share-template[data-template="${meta.key}"]`);
+    if (!container) continue;
+    const get = (field) => container.querySelector(`[data-share-field="${field}"]`)?.value || "";
+    if (meta.channel === "email") {
+      templates[meta.key] = { subject: get("subject").trim(), body: get("body").trim() };
+    } else {
+      templates[meta.key] = get("body").trim();
+    }
+  }
+  return templates;
+}
+
+function viewShareTemplates(s) {
+  const templates = getShareTemplates(s);
+  const blocks = SHARE_TEMPLATES.map((meta) => {
+    const fields = meta.channel === "email"
+      ? `<label>Email subject <input name="tpl_${meta.key}_subject" data-share-field="subject" value="${escapeHtml(templates[meta.key].subject)}"></label>
+         <label>Message <textarea name="tpl_${meta.key}_body" data-share-field="body" rows="6">${escapeHtml(templates[meta.key].body)}</textarea></label>`
+      : `<label>Message <textarea name="tpl_${meta.key}" data-share-field="body" rows="6">${escapeHtml(templates[meta.key])}</textarea></label>`;
+    return `
+    <div class="share-template" data-template="${meta.key}" data-doc="${meta.doc}" data-channel="${meta.channel}">
+      <div class="share-template-head">
+        <h3>${escapeHtml(meta.label)}</h3>
+        <button class="btn small" type="button" data-action="share-template-reset" data-template="${meta.key}">Restore default</button>
+      </div>
+      ${fields}
+      <h4>Preview (sample information)</h4>
+      <pre class="share-preview" data-share-preview>${escapeHtml(sharePreviewText(meta, templates))}</pre>
+    </div>`;
+  }).join("");
+  const placeholders = SHARE_PLACEHOLDERS.map((p) => `{${p}}`).join("  ");
+  return `
+  <form id="share-form" class="panel form">
+    <h2>Sharing Messages <span class="muted">(WhatsApp &amp; email, per document type)</span></h2>
+    <p class="muted">Edit each template, check the live preview, then save. Placeholders are replaced with the actual document details when you share; anything unavailable is left out cleanly. Templates are saved on this device and sync with your Google Drive settings.</p>
+    <p class="small muted">Available placeholders: ${escapeHtml(placeholders)}</p>
+    ${blocks}
+    <div class="actions"><button class="btn primary" type="submit">Save sharing messages</button></div>
+  </form>`;
+}
+
 function viewSettings() {
   const s = state.settings;
   const sync = state.sync || {};
@@ -404,6 +470,8 @@ function viewSettings() {
     </div>
     <p class="muted small">Setup: Google Cloud Console → enable Drive API → OAuth 2.0 Client ID (Web) → add this site's exact origin, <strong>${escapeHtml(window.location.origin)}</strong>, under Authorised JavaScript origins (scheme + host + port only, no path — for local testing that is http://localhost:8000). See ARCHITECTURE.md.</p>
   </form>
+
+  ${viewShareTemplates(s)}
 
   <section class="panel">
     <h2>Backup &amp; data</h2>
@@ -669,67 +737,112 @@ function updateTotalPreview() {
   }
 }
 
-// ---- Invoice sharing (WhatsApp / email) ----
-// Invoices only. Uses the customer's saved contact details and the existing
-// PDF download; no external messaging API. A wa.me/mailto link cannot attach
-// files by itself, so the PDF is downloaded on this device for the user to
-// attach in WhatsApp/their mail app before sending. Internal production
-// costs are never included (see js/share.js).
-function invoiceShareDetails(doc) {
+// ---- Document sharing (WhatsApp / email) ----
+// Issued invoices, receipts and quotations. Uses the customer's saved
+// contact details, the editable Settings templates (js/share.js) and the
+// existing PDF download; no external messaging API and nothing is sent
+// automatically. A wa.me/mailto link cannot attach files by itself, so the
+// PDF is downloaded on this device for the user to attach in WhatsApp/their
+// mail app before sending. Internal production costs are never included.
+const SHAREABLE_TYPES = ["invoice", "receipt", "quotation"];
+const shareDownloadsInFlight = new Set();
+
+function shareValuesFor(doc) {
   const customer = custById(doc.customerId);
-  const paid = paidForDocument(state.payments, doc.id);
-  return {
-    customer,
-    businessName: state.settings.businessName || "Innov8 Publications",
-    customerName: customer?.name || doc.customerSnapshot?.name || "Customer",
-    invoiceNumber: doc.number || "",
-    totalLabel: fmtGHS(documentTotal(doc)),
-    paidLabel: paid > 0.005 ? fmtGHS(paid) : "",
-    amountDueLabel: fmtGHS(outstandingFor(doc, state.payments, state.documents)),
+  const total = documentTotal(doc);
+  const values = {
+    business_name: state.settings.businessName || "Innov8 Publications",
+    customer_name: customer?.name || doc.customerSnapshot?.name || "Customer",
+    document_number: doc.number || "",
+    invoice_number: "",
+    document_date: doc.date ? fmtDate(doc.date) : "",
+    due_date: doc.dueDate ? fmtDate(doc.dueDate) : "",
+    total_amount: fmtGHS(total),
+    amount_paid: "",
+    amount_due: "",
+    payment_method: "",
+    payment_date: "",
+    valid_until: "",
   };
+  if (doc.type === "invoice") {
+    const paid = paidForDocument(state.payments, doc.id);
+    const pays = state.payments.filter((p) => !p.deleted && p.documentId === doc.id);
+    values.invoice_number = doc.number || "";
+    if (paid > 0.005) values.amount_paid = fmtGHS(paid);
+    values.amount_due = fmtGHS(outstandingFor(doc, state.payments, state.documents));
+    values.payment_method = [...new Set(pays.map((p) => p.method).filter(Boolean))].join(", ");
+    const last = pays.length ? pays.reduce((a, b) => (String(a.date || "") >= String(b.date || "") ? a : b)) : null;
+    values.payment_date = last?.date ? fmtDate(last.date) : "";
+  } else if (doc.type === "receipt") {
+    const payment = state.payments.find((p) => p.id === doc.paymentId)
+      || state.payments.find((p) => !p.deleted && p.documentId === doc.sourceDocId);
+    const source = doc.sourceDocId ? state.documents.find((d) => d.id === doc.sourceDocId) : null;
+    values.invoice_number = source?.number || "";
+    values.amount_paid = fmtGHS(payment ? payment.amount : total);
+    values.amount_due = source ? fmtGHS(outstandingFor(source, state.payments, state.documents)) : "";
+    values.payment_method = payment?.method || "";
+    values.payment_date = payment?.date ? fmtDate(payment.date) : (doc.date ? fmtDate(doc.date) : "");
+  } else if (doc.type === "quotation") {
+    const days = Number(doc.validDays) || Number(state.settings.quotationValidityDays) || 5;
+    values.valid_until = doc.date ? fmtDate(addDays(doc.date, days)) : "";
+  }
+  return { customer, values };
 }
 
-function downloadInvoicePdfForShare(doc, attachInLabel) {
+function downloadPdfForShare(doc, attachInLabel) {
+  // One download per share click: a double-click while the PDF is being
+  // generated joins nothing new and cannot double-download.
+  const key = `${doc.id}:${labelFor(doc.type)}`;
+  if (shareDownloadsInFlight.has(key)) return;
+  shareDownloadsInFlight.add(key);
   downloadPdf(doc, state.settings, state.payments, state.documents)
     .then((ok) => {
-      if (ok !== false) toast(`Invoice PDF downloaded. Attach it in ${attachInLabel}, then send.`);
+      if (ok !== false) toast(`${labelFor(doc.type)} PDF downloaded. Attach it in ${attachInLabel}, then send.`);
     })
-    .catch((err) => toast(err.message, "error"));
+    .catch((err) => toast(err.message, "error"))
+    .finally(() => shareDownloadsInFlight.delete(key));
 }
 
-function shareInvoiceViaWhatsApp(doc) {
-  if (!doc || doc.type !== "invoice" || doc.status !== "issued") {
-    toast("WhatsApp sharing is available for issued invoices only.", "error");
-    return;
+function shareableDoc(doc, channelLabel) {
+  if (!doc || !SHAREABLE_TYPES.includes(doc.type) || doc.status !== "issued") {
+    toast(`${channelLabel} sharing is available for issued invoices, receipts and quotations only.`, "error");
+    return false;
   }
-  const d = invoiceShareDetails(doc);
-  const phone = normalizeWhatsAppNumber(d.customer?.phone || doc.customerSnapshot?.phone || "");
+  return true;
+}
+
+function shareDocumentViaWhatsApp(doc) {
+  if (!shareableDoc(doc, "WhatsApp")) return;
+  const { customer, values } = shareValuesFor(doc);
+  const phone = normalizeWhatsAppNumber(customer?.phone || doc.customerSnapshot?.phone || "");
   if (!phone) {
-    toast(`No valid WhatsApp number saved for ${d.customerName}. Add the customer's phone in Customers, then try again.`, "error");
+    toast(`No valid WhatsApp number saved for ${values.customer_name}. Add the customer's phone in Customers, then try again.`, "error");
     return;
   }
-  const url = `https://wa.me/${phone}?text=${encodeURIComponent(buildInvoiceWhatsAppMessage(d))}`;
+  const text = buildShareMessage({
+    docType: doc.type, channel: "whatsapp", templates: getShareTemplates(state.settings), values,
+  });
+  const url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
   // Open synchronously inside the click so popup blockers allow it, then
-  // start the PDF download for attachment.
+  // start the PDF download for attachment. Nothing is sent automatically.
   const popup = window.open(url, "_blank", "noopener");
-  downloadInvoicePdfForShare(doc, "WhatsApp");
+  downloadPdfForShare(doc, "WhatsApp");
   if (!popup) toast("WhatsApp popup was blocked. Allow popups for this site, then try again.", "error");
 }
 
-function shareInvoiceViaEmail(doc) {
-  if (!doc || doc.type !== "invoice" || doc.status !== "issued") {
-    toast("Email sharing is available for issued invoices only.", "error");
-    return;
-  }
-  const d = invoiceShareDetails(doc);
-  const email = String(d.customer?.email || "").trim();
+function shareDocumentViaEmail(doc) {
+  if (!shareableDoc(doc, "Email")) return;
+  const { customer, values } = shareValuesFor(doc);
+  const email = String(customer?.email || "").trim();
   if (!isUsableEmail(email)) {
-    toast(`No valid email saved for ${d.customerName}. Add the customer's email in Customers, then try again.`, "error");
+    toast(`No valid email saved for ${values.customer_name}. Add the customer's email in Customers, then try again.`, "error");
     return;
   }
-  const { subject, body } = buildInvoiceEmailMessage(d);
+  const { subject, body } = buildShareMessage({
+    docType: doc.type, channel: "email", templates: getShareTemplates(state.settings), values,
+  });
   const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  downloadInvoicePdfForShare(doc, "your email");
+  downloadPdfForShare(doc, "your email");
   window.location.href = mailto;
 }
 
@@ -759,7 +872,7 @@ async function documentViewer(id) {
         ${payable && doc.status === "issued" && balance > 0.005 ? `<button class="btn primary btn-lg" data-action="record-payment-for" data-id="${doc.id}">Record payment</button>` : ""}
         <button class="btn" data-action="print-document" data-id="${doc.id}">Print</button>
         <button class="btn" data-action="download-pdf" data-id="${doc.id}">Download PDF</button>
-        ${doc.type === "invoice" && doc.status === "issued" ? `
+        ${SHAREABLE_TYPES.includes(doc.type) && doc.status === "issued" ? `
         <button class="btn" data-action="share-whatsapp" data-id="${doc.id}">Send via WhatsApp</button>
         <button class="btn" data-action="share-email" data-id="${doc.id}">Send via Email</button>` : ""}
         ${canEdit ? `<button class="btn" data-action="edit-document" data-id="${doc.id}">Edit</button>` : ""}
@@ -963,6 +1076,21 @@ function bindViewEvents() {
       updateSyncPill();
     });
   }
+  const shareForm = $("#share-form");
+  if (shareForm) {
+    shareForm.addEventListener("input", (e) => {
+      if (e.target.matches("[data-share-field]")) updateSharePreview(e.target.closest(".share-template"));
+    });
+    shareForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await saveSettings({ shareTemplates: readShareTemplatesFromForm(shareForm) }, state.deviceId);
+        await refreshData();
+        render();
+        toast("Sharing messages saved.");
+      } catch (err) { toast(err.message, "error"); }
+    });
+  }
   $$("[data-input]").forEach((input) => {
     input.addEventListener("input", () => renderListAndRefocus(input));
   });
@@ -982,6 +1110,22 @@ document.addEventListener("click", async (e) => {
       // Only close when the backdrop itself was clicked, not its children.
       if (target === e.target) closeModal();
       break;
+    case "share-template-reset": {
+      const container = target.closest(".share-template");
+      const meta = SHARE_TEMPLATES.find((t) => t.key === target.dataset.template);
+      if (container && meta) {
+        const def = DEFAULT_SHARE_TEMPLATES[meta.key];
+        const set = (field, value) => {
+          const el = container.querySelector(`[data-share-field="${field}"]`);
+          if (el) el.value = value;
+        };
+        if (meta.channel === "email") { set("subject", def.subject); set("body", def.body); }
+        else set("body", def);
+        updateSharePreview(container);
+        toast("Template restored to the original default. Click Save sharing messages to keep it.");
+      }
+      break;
+    }
     case "new-customer": customerEditor(); break;
     case "edit-customer": customerEditor(state.customers.find((c) => c.id === id)); break;
     case "delete-customer":
@@ -1029,11 +1173,11 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "share-whatsapp": {
-      shareInvoiceViaWhatsApp(state.documents.find((x) => x.id === id));
+      shareDocumentViaWhatsApp(state.documents.find((x) => x.id === id));
       break;
     }
     case "share-email": {
-      shareInvoiceViaEmail(state.documents.find((x) => x.id === id));
+      shareDocumentViaEmail(state.documents.find((x) => x.id === id));
       break;
     }
     case "record-payment": paymentForm(); break;

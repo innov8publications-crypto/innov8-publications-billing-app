@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Invoice sharing verification (WhatsApp / Email) — invoices only.
+"""Document sharing verification (WhatsApp / Email) — invoices, receipts,
+quotations, plus the editable Sharing Messages templates.
 
-Checks: viewer shows both buttons on an issued invoice only; WhatsApp opens
-wa.me with the customer's saved number and a message containing invoice
-number/total/amount due/customer (never the internal production cost) and
-downloads the invoice PDF; Email opens a mailto: with saved recipient,
-subject and body and downloads the PDF; missing phone/email fails cleanly
-with no download; quotations have no share buttons.
+Checks: viewer buttons on issued invoices/receipts/quotations; wa.me +
+mailto with saved contacts and rendered templates (correct filename/PDF,
+never internal costs); duplicate-download guard; missing contacts fail
+cleanly; templates save/reload/restore and actually drive sharing;
+pro-formas have no share buttons.
 
 Run: python3 tests/e2e-share.py
 """
@@ -133,6 +133,16 @@ def main():
             page.wait_for_selector("text=Attach it in WhatsApp", timeout=10000)
             check("WhatsApp: attach-instruction toast shown", True)
 
+            # --- Duplicate-download guard: two rapid clicks, one PDF ---
+            before = len(downloads)
+            page.evaluate(
+                "() => { const b = document.querySelector('[data-action=\"share-whatsapp\"]'); b.click(); b.click(); }"
+            )
+            page.wait_for_timeout(4000)
+            check("rapid double share click downloads the PDF only once",
+                  len(downloads) == before + 1, f"downloads {before}->{len(downloads)}")
+            page.evaluate("document.querySelectorAll('#toasts .toast').forEach((t) => t.remove())")
+
             # --- Email ---
             mailtos.clear()
             page.evaluate("document.querySelectorAll('#toasts .toast').forEach((t) => t.remove())")
@@ -160,6 +170,48 @@ def main():
                   dl.suggested_filename)
             page.wait_for_selector("text=Attach it in your email", timeout=10000)
             check("Email: attach-instruction toast shown", True)
+
+            # --- Receipt sharing (pay GH₵1,000 on the invoice -> RCP issued) ---
+            page.click('.modal [data-action="record-payment-for"]')
+            page.wait_for_selector("#payment-form")
+            page.fill('#payment-form [name="amount"]', "1000")
+            page.click('#payment-form button[type="submit"]')
+            page.wait_for_selector("text=RCP-26-0001", timeout=10000)
+            page.evaluate("document.querySelectorAll('#toasts .toast').forEach((t) => t.remove())")
+            page.click('[data-action="nav"][data-view="receipts"]')
+            open_viewer(page, "RCP-26-0001")
+            check("issued receipt viewer shows WhatsApp + Email buttons",
+                  page.locator('[data-action="share-whatsapp"]').count() == 1
+                  and page.locator('[data-action="share-email"]').count() == 1)
+            page.evaluate("() => { window.__opened = []; }")
+            with page.expect_download(timeout=30000) as dl_info:
+                page.click('[data-action="share-whatsapp"]')
+            dl = dl_info.value
+            wa_url = page.evaluate("() => window.__opened[0] || ''")
+            text = parse_qs(urlparse(wa_url).query).get("text", [""])[0]
+            check("Receipt WhatsApp: RCP number, source invoice, amount received, no internal cost",
+                  "RCP-26-0001" in text and "INV-26-0001" in text and "1,000.00" in text
+                  and "987" not in text and "cost" not in text.lower(),
+                  text.replace("\n", " | ")[:220])
+            check("Receipt WhatsApp: RCP PDF downloaded",
+                  dl.suggested_filename == "RCP-26-0001.pdf" and pdf_header(dl.path()),
+                  dl.suggested_filename)
+            mailtos.clear()
+            with page.expect_download(timeout=30000) as dl_info:
+                page.click('[data-action="share-email"]')
+            dl = dl_info.value
+            for _ in range(50):
+                if mailtos:
+                    break
+                page.wait_for_timeout(100)
+            qs = parse_qs(urlparse(mailtos[0] if mailtos else "").query)
+            rsubject = qs.get("subject", [""])[0]
+            rbody = qs.get("body", [""])[0]
+            check("Receipt Email: subject/body carry receipt + payment info, no internal cost",
+                  "RCP-26-0001" in rsubject and "Payment method:" in rbody
+                  and "1,000.00" in rbody and "987" not in (rsubject + rbody),
+                  f"subject={rsubject!r}")
+            check("Receipt Email: RCP PDF downloaded", dl.suggested_filename == "RCP-26-0001.pdf")
             page.click('[data-action="modal-close"]')
 
             # --- Missing contact details fail cleanly, no PDF download ---
@@ -177,13 +229,71 @@ def main():
                   f"downloads {before}->{len(downloads)}")
             page.click('[data-action="modal-close"]')
 
-            # --- Invoices only: quotations have no share buttons ---
+            # --- Quotation sharing (valid-until rendered from validDays) ---
             create_document(page, "quotations", "quotation", "Share Customer", "QTN-26-0001")
             open_viewer(page, "QTN-26-0001")
-            check("quotation viewer has no share buttons (invoices only)",
-                  page.locator('[data-action="share-whatsapp"]').count() == 0
-                  and page.locator('[data-action="share-email"]').count() == 0
-                  and page.locator('[data-action="download-pdf"]').count() == 1)
+            check("issued quotation viewer shows WhatsApp + Email buttons",
+                  page.locator('[data-action="share-whatsapp"]').count() == 1
+                  and page.locator('[data-action="share-email"]').count() == 1)
+            page.evaluate("() => { window.__opened = []; }")
+            page.evaluate("document.querySelectorAll('#toasts .toast').forEach((t) => t.remove())")
+            with page.expect_download(timeout=30000) as dl_info:
+                page.click('[data-action="share-whatsapp"]')
+            dl = dl_info.value
+            wa_url = page.evaluate("() => window.__opened[0] || ''")
+            text = parse_qs(urlparse(wa_url).query).get("text", [""])[0]
+            check("Quotation WhatsApp: QTN number, total, validity date (4/6 + 5d = 9/6)",
+                  "QTN-26-0001" in text and "2,500.00" in text and "9/6/2026" in text,
+                  text.replace("\n", " | ")[:220])
+            check("Quotation WhatsApp: QTN PDF downloaded",
+                  dl.suggested_filename == "QTN-26-0001.pdf" and pdf_header(dl.path()),
+                  dl.suggested_filename)
+            page.click('[data-action="modal-close"]')
+
+            # --- Editable templates: edit, preview, save, reload, use, restore ---
+            page.click('[data-action="nav"][data-view="settings"]')
+            page.wait_for_selector("#share-form")
+            check("Settings: Sharing Messages section with six templates",
+                  page.locator(".share-template").count() == 6)
+            page.fill('[name="tpl_invoiceWhatsApp"]', "Hi {customer_name}, custom {document_number} due {amount_due} {unknown_placeholder}")
+            page.wait_for_timeout(300)
+            preview = page.locator('[data-template="invoiceWhatsApp"] [data-share-preview]').inner_text()
+            check("template preview replaces placeholders live (unknowns dropped)",
+                  "Ama Serwaa" in preview and "INV-26-0001" in preview and "{" not in preview,
+                  preview.replace("\n", " | ")[:160])
+            page.click('#share-form button[type="submit"]')
+            page.wait_for_selector("text=Sharing messages saved", timeout=10000)
+            page.reload(wait_until="networkidle")
+            page.click('[data-action="nav"][data-view="settings"]')
+            page.wait_for_selector("#share-form")
+            saved_val = page.input_value('[name="tpl_invoiceWhatsApp"]')
+            check("custom template persists across reload", saved_val.startswith("Hi {customer_name}, custom"))
+            page.click('[data-action="nav"][data-view="invoices"]')
+            open_viewer(page, "INV-26-0001")
+            page.evaluate(
+                "() => { window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return {}; }; }"
+            )
+            with page.expect_download(timeout=30000):
+                page.click('[data-action="share-whatsapp"]')
+            wa_url = page.evaluate("() => window.__opened[0] || ''")
+            text = parse_qs(urlparse(wa_url).query).get("text", [""])[0]
+            check("custom template drives actual sharing (balance after GH₵1,000 payment)",
+                  text.startswith("Hi Share Customer, custom INV-26-0001 due GH₵ 1,500.00"),
+                  text.replace("\n", " | ")[:160])
+            page.click('[data-action="modal-close"]')
+            page.click('[data-action="nav"][data-view="settings"]')
+            page.wait_for_selector("#share-form")
+            page.click('[data-action="share-template-reset"][data-template="invoiceWhatsApp"]')
+            restored_val = page.input_value('[name="tpl_invoiceWhatsApp"]')
+            check("restore-default refills the original template",
+                  "{invoice_number}" in restored_val and "custom {document_number}" not in restored_val)
+            page.click('#share-form button[type="submit"]')
+            page.wait_for_selector("text=Sharing messages saved", timeout=10000)
+            page.reload(wait_until="networkidle")
+            page.click('[data-action="nav"][data-view="settings"]')
+            page.wait_for_selector("#share-form")
+            check("restored default persists after save + reload",
+                  "{invoice_number}" in page.input_value('[name="tpl_invoiceWhatsApp"]'))
 
             check("no uncaught page errors", not errors, "; ".join(errors[:3]))
             browser.close()

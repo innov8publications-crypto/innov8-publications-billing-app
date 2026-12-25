@@ -5,6 +5,7 @@
 import { tx, getAll, getById, put } from "./db.js";
 import { DOC_TYPES, counterKey, formatNumber, labelFor } from "./core/numbering.js";
 import { docTotals, round2, balanceOf, todayISO, normalizeProductionCost } from "./core/money.js";
+import { DEFAULT_SHARE_TEMPLATES } from "./share.js";
 
 export function uid() {
   if (crypto?.randomUUID) return crypto.randomUUID();
@@ -56,6 +57,7 @@ export const DEFAULT_SETTINGS = {
   quotationValidityDays: 5,
   googleClientId: "",
   syncEnabled: false,
+  shareTemplates: DEFAULT_SHARE_TEMPLATES,
   currency: "GHS",
 };
 
