@@ -390,6 +390,28 @@ main {
     justify-content: flex-end;
   }
 }
+
+/* Document viewer fit (desktop >720px): the viewer modal fits the viewport
+   and never scrolls. The title + action buttons form a fixed header, the
+   document preview is the only scroll container and takes the remaining
+   height, and the internal-cost/correction panels stay in the fixed area
+   below it (corrections bounded so they can never crush the preview or
+   overflow the window). Mobile viewer rules are untouched. */
+@media (min-width: 721px) {
+  .modal.viewer-modal {
+    width: min(1040px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 2rem);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .modal.viewer-modal .viewer-head { position: static; flex: 0 0 auto; }
+  .modal.viewer-modal > .issued-warning { flex: 0 0 auto; }
+  .modal.viewer-modal .viewer-scroll {
+    flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: hidden;
+  }
+  .modal.viewer-modal .internal-cost-panel { flex: 0 0 auto; }
+  .modal.viewer-modal .correction-history {
+    flex: 0 0 auto; max-height: 24dvh; overflow-y: auto; padding-right: .4rem;
+  }
+}
 /* Preview-only fit-to-width scaling. The document sheet keeps its natural
    794px A4 proportions inside .doc-preview-inner; JavaScript scales that
    fixed-size sheet down to the viewer width. This wrapper exists only in

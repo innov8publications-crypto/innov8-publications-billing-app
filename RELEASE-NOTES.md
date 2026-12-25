@@ -1,5 +1,32 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.14 — Desktop document viewer scrolling correction
+
+**Focused correction to the document windows.** v1.0.13 fixed the
+invoice/quotation/receipt *editing* windows, but the *issued-document
+viewers* still nested two scrollbars: the viewer modal scrolled, and the
+document preview scrolled again inside it, squeezing the title and action
+buttons. The viewers for **invoices, quotations and receipts** are now
+corrected to the same standard as the editors. On desktop (>720px) the
+viewer window fits the viewport and never scrolls; the document title and
+all action buttons (Print, Download PDF, WhatsApp, Email, Edit, Delete,
+Close, Record payment where applicable) sit in a fixed header that never
+moves; and the document preview is the **only** scroll container, taking
+all remaining space. Long/multi-page documents navigate by scrolling
+inside the preview only — the document keeps its correct proportions and
+readable size, and PDF/print output is unchanged. The internal
+cost panel and correction history stay visible below the preview in the
+fixed area (correction history bounded so it can never push the preview
+or actions off-screen).
+
+**Nothing else changes.** The v1.0.13 split-screen editors (controls left,
+live preview right, fixed bottom toolbar, no outer-modal scrolling) are
+preserved exactly — they were re-audited and already comply. Mobile/
+Android layouts, dashboard/sidebar/navigation, colours, fonts, branding,
+numbering, calculations, PDF templates, WhatsApp/email sharing and Sharing
+Messages templates, Google Drive sync, IndexedDB (schema v1, no migration)
+and all permissions/business rules are untouched.
+
 ## v1.0.13 — Desktop split-screen document editors
 
 **One focused desktop improvement.** On screens wider than 720px, the

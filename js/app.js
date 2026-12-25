@@ -1072,7 +1072,7 @@ async function documentViewer(id) {
           <span class="muted">Total: GH₵ ${fmtMoney(c.previousTotal)} → GH₵ ${fmtMoney(c.newTotal)}${c.customerRecordUpdated ? " · Customer record updated" : ""}</span>
           <ul>${c.changes.map((ch) => `<li><strong>${escapeHtml(ch.field)}:</strong> ${escapeHtml(ch.from || "—")} → ${escapeHtml(ch.to || "—")}</li>`).join("")}</ul>
         </div>`).join("")}
-    </section>` : ""}`);
+    </section>` : ""}`, "viewer-modal");
   fitDocumentPreview();
   const logo = $(".doc-preview-inner .doc-logo img");
   if (logo && !logo.complete) logo.addEventListener("load", fitDocumentPreview, { once: true });
