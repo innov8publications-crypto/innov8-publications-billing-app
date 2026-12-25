@@ -268,24 +268,83 @@ def main():
             finally:
                 ctx.set_offline(False)
 
-            # --- Mobile ---
-            page.set_viewport_size({"width": 390, "height": 844})
-            page.wait_for_timeout(800)
+            # --- Mobile: report fits every phone width; stacked cards ---
+            def open_june_at(width):
+                page.set_viewport_size({"width": width, "height": 844})
+                page.wait_for_timeout(700)
+                page.click('[data-action="nav"][data-view="dashboard"]')
+                page.wait_for_timeout(500)
+                btn.scroll_into_view_if_needed()
+                page.wait_for_timeout(300)
+                check(f"mobile {width}px: Monthly Report button visible", btn.is_visible())
+                btn.click()
+                page.wait_for_selector("#rpt-form", timeout=10000)
+                generate(6, 2026)
+
+            measure_mobile = """() => {
+              const vw = window.innerWidth;
+              const modal = document.querySelector('.modal.report-modal');
+              const mr = modal.getBoundingClientRect();
+              let overflow = 0;
+              modal.querySelectorAll('*').forEach((el) => {
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && (r.right > vw + 1 || r.left < -1)) overflow++;
+              });
+              const tbl = document.querySelector('.modal .rpt-detail-table');
+              const cards = document.querySelector('.modal .rpt-cards');
+              const amt = document.querySelector('.modal .rpt-card-amount');
+              return {
+                vw, docW: document.documentElement.scrollWidth,
+                modalL: Math.round(mr.left), modalR: Math.round(mr.right),
+                overflow,
+                tableDisplay: tbl ? getComputedStyle(tbl).display : 'none-el',
+                cardsDisplay: cards ? getComputedStyle(cards).display : 'none-el',
+                cardCount: document.querySelectorAll('.modal .rpt-card').length,
+                amtWrap: amt ? getComputedStyle(amt).whiteSpace : '',
+              };
+            }"""
+
+            for w in (320, 360, 375, 390, 430):
+                open_june_at(w)
+                m = page.evaluate(measure_mobile)
+                check(f"mobile {w}px: modal fits viewport, nothing clipped/overflowing",
+                      m["modalL"] >= 0 and m["modalR"] <= w and m["overflow"] == 0
+                      and m["docW"] <= w + 1, str(m))
+                check(f"mobile {w}px: stacked cards shown, detail table hidden, amounts one line",
+                      m["cardsDisplay"] == "block" and m["tableDisplay"] == "none"
+                      and m["cardCount"] >= 3 and m["amtWrap"] == "nowrap", str(m))
+                check(f"mobile {w}px: figures intact",
+                      ov_has("Total payments received", "900.00")
+                      and ov_has("outstanding", "300.00"))
+                if w == 320:
+                    page.screenshot(path="/tmp/report-mobile-320.png")
+                    with page.expect_download(timeout=30000) as dl_info:
+                        page.click('[data-action="report-download"]')
+                    dl = dl_info.value
+                    with open(dl.path(), "rb") as fh:
+                        magic = fh.read(5)
+                    check("mobile 320px: PDF download still works",
+                          dl.suggested_filename == "Monthly-Financial-Report-2026-06.pdf"
+                          and magic == b"%PDF-", dl.suggested_filename)
+                    page.wait_for_timeout(400)
+                    page.evaluate("() => { const r = document.getElementById('print-root'); if (r) r.innerHTML = ''; }")
+                close_report()
+
+            # Desktop keeps the full table layout (cards hidden)
+            page.set_viewport_size({"width": 1366, "height": 768})
+            page.wait_for_timeout(700)
             page.click('[data-action="nav"][data-view="dashboard"]')
-            page.wait_for_timeout(600)
-            page.locator(".finance-panel").scroll_into_view_if_needed()
-            page.wait_for_timeout(400)
-            check("mobile: Monthly Report button visible in Financial Summary",
-                  btn.is_visible())
+            page.wait_for_timeout(500)
+            btn.scroll_into_view_if_needed()
             btn.click()
             page.wait_for_selector("#rpt-form", timeout=10000)
             generate(6, 2026)
-            check("mobile: June report figures correct",
-                  ov_has("Total payments received", "900.00"))
-            no_overflow = page.evaluate(
-                "() => document.documentElement.scrollWidth <= window.innerWidth + 2")
-            check("mobile: no horizontal overflow", no_overflow)
-            page.screenshot(path="/tmp/report-mobile-390.png")
+            disp = page.evaluate("""() => ({
+              table: getComputedStyle(document.querySelector('.modal .rpt-detail-table')).display,
+              cards: getComputedStyle(document.querySelector('.modal .rpt-cards')).display,
+            })""")
+            check("desktop: full detail table shown, cards hidden",
+                  disp["table"] == "table" and disp["cards"] == "none", str(disp))
             close_report()
 
             check("no page errors", len(errors) == 0, str(errors[:3]) if errors else "")

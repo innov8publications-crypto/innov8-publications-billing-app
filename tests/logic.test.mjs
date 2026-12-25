@@ -410,6 +410,10 @@ test("report HTML carries the business heading, period and internal-cost warning
   assert.ok(html.includes("GH₵ 900.00"));
   assert.ok(html.includes("INV-26-0001"));
   assert.ok(html.includes("never shown on customer documents"));
+  // Mobile stacked-card breakdowns ship alongside the desktop tables.
+  assert.ok(html.includes("rpt-detail-table"));
+  assert.ok(html.includes("rpt-card-amount"));
+  assert.ok(html.includes("Total payments received"));
   const custom = renderMonthlyReportHTML(jun, { businessName: "Acme Print", location: "Osu, Accra", phone1: "111", phone2: "", email: "a@b.c" });
   assert.ok(custom.includes("ACME PRINT"));
   assert.ok(custom.includes("Osu, Accra"));

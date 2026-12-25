@@ -1,5 +1,42 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.19 — Mobile Monthly Financial Report layout
+
+**The Monthly Financial Report now fits small phone screens properly.**
+On narrow screens the report window previously ran wider than the phone:
+the payments-by-date and internal-costs tables are wide five/four-column
+tables whose minimum width (~443px) exceeded every phone viewport, so
+their columns were clipped on the right with horizontal scrolling, and
+the financial overview figures were squeezed at the edge. The report
+modal now fits the phone viewport exactly with comfortable side margins,
+and the breakdowns are redesigned for phones rather than merely shrunk:
+
+- **Stacked transaction cards** replace the payments-by-date and
+  internal production/service costs tables on phones. Each card shows
+  the date, the amount received (prominent, right-aligned, one line),
+  invoice reference, customer and payment method — followed by a
+  highlighted total card.
+- **Financial overview** becomes neat stacked label/value rows: long
+  labels wrap naturally and every amount stays complete on one line.
+- **Heading** is centred and compact: business name, location, phone
+  numbers and email wrap cleanly at any width (320px and up) instead of
+  forcing the sheet wider.
+- **Actions** (Close / Print Report / Download PDF) stay large and
+  reachable, wrapping full-width on narrow screens.
+
+Verified at 320px, 360px, 375px, 390px and 430px: the whole report is
+visible within the screen, nothing is clipped, and there is no
+horizontal scrolling — including the page itself at 320px (the header
+sync pill also ellipsizes cleanly on very narrow phones now).
+
+**Desktop, print and PDF are unchanged.** Wider screens keep the full
+table layout exactly as in v1.0.18, and downloaded PDFs and printed
+reports always use the professional table layout at any viewport width
+(the phone card layout is screen-only). All report figures and
+calculations are identical — this is a presentation fix only.
+Invoices, receipts, quotations, sharing, synchronisation, offline
+behaviour and the database (schema v1) are untouched.
+
 ## v1.0.18 — Monthly Financial Report
 
 **A printable monthly financial record for the business.** The dashboard's

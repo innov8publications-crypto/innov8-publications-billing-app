@@ -199,8 +199,10 @@ main {
 .rpt-body { min-width: 0; }
 .rpt-sheet {
   background: #fff; border: 1px solid var(--border); border-radius: 12px;
-  padding: 28px 30px; max-width: 794px; margin: 0 auto; color: var(--ink);
+  padding: 28px 30px; width: 100%; max-width: 794px; min-width: 0; margin: 0 auto; color: var(--ink);
 }
+.modal.report-modal { min-width: 0; }
+.rpt-business { min-width: 0; }
 .rpt-head { display: flex; gap: 1.1rem; align-items: center; border-bottom: 3px solid var(--teal); padding-bottom: 1rem; }
 .rpt-logo { height: 64px; width: auto; display: block; }
 .rpt-name { font-size: 1.35rem; font-weight: 800; letter-spacing: .04em; color: var(--slate); }
@@ -218,6 +220,18 @@ main {
 .rpt-overview tr:last-child td { border-bottom: 2px solid var(--teal); font-weight: 700; }
 .rpt-total td { font-weight: 700; border-top: 2px solid var(--teal); background: #eef7f5; }
 .rpt-empty { color: var(--muted); font-style: italic; }
+/* Stacked transaction cards: mobile-only rendering of the payments-by-date
+   and internal-costs breakdowns (the tables remain the desktop/print/PDF
+   layout). Hidden by default; shown by the small-screen rules below. */
+.rpt-cards { display: none; }
+.rpt-card { border: 1px solid var(--border); border-radius: 10px; padding: .6rem .7rem; margin-bottom: .55rem; background: #fff; }
+.rpt-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+.rpt-card-date { font-weight: 700; color: var(--slate); flex: 1 1 auto; min-width: 0; }
+.rpt-card-amount { font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
+.rpt-card-row { display: flex; gap: .6rem; margin-top: .15rem; font-size: .88rem; }
+.rpt-card-label { flex: 0 0 4.4rem; color: var(--muted); }
+.rpt-card-value { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.rpt-card-total { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; background: #eef7f5; border-color: var(--teal); font-weight: 700; }
 .rpt-foot {
   display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem;
   border-top: 1px solid var(--border); margin-top: 1.6rem; padding-top: .7rem;
@@ -231,11 +245,40 @@ main {
   .modal.report-modal .rpt-view-head { flex: 0 0 auto; }
   .modal.report-modal .rpt-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: .2rem; }
 }
-@media (max-width: 720px) {
-  .rpt-sheet { padding: 18px 14px; }
-  .rpt-head { flex-direction: column; text-align: center; }
-  .rpt-logo { height: 52px; margin: 0 auto; }
-  .rpt-table { font-size: .85rem; }
+@media screen and (max-width: 720px) {
+  /* Report modal fits the phone viewport exactly (backdrop adds 1rem
+     side padding); min-width: 0 stops the flex item being forced wider
+     than the screen by its content. */
+  .modal.report-modal { width: calc(100vw - 2rem); max-width: 100%; min-width: 0; }
+  .modal.report-modal .rpt-view-head .actions { width: 100%; }
+  .modal.report-modal .rpt-view-head .actions .btn { flex: 1 1 40%; min-height: 44px; }
+  .modal.report-modal .rpt-sheet { padding: 18px 14px; width: 100%; }
+  .modal.report-modal .rpt-head { flex-direction: column; text-align: center; }
+  .modal.report-modal .rpt-logo { height: 52px; margin: 0 auto; }
+  .modal.report-modal .rpt-name { font-size: 1.02rem; letter-spacing: .05em; overflow-wrap: anywhere; }
+  .modal.report-modal .rpt-line { font-size: .82rem; overflow-wrap: anywhere; }
+  .modal.report-modal .rpt-title { font-size: 1.02rem; letter-spacing: .07em; overflow-wrap: anywhere; }
+  .modal.report-modal .rpt-table { font-size: .85rem; }
+  /* Breakdowns become stacked transaction cards on phones; the full
+     tables stay for desktop, print and PDF (this block is screen-only
+     and scoped to the on-screen modal, so the PDF/print clone in
+     #print-root keeps the table layout at any viewport width). */
+  .modal.report-modal .rpt-detail-table { display: none; }
+  .modal.report-modal .rpt-cards { display: block; }
+  /* Financial overview: stacked label/value rows that always fit —
+     labels wrap, amounts stay on one line at the right. */
+  .modal.report-modal .rpt-overview { display: block; }
+  .modal.report-modal .rpt-overview tbody { display: block; }
+  .modal.report-modal .rpt-overview tr { display: flex; align-items: baseline; gap: 1rem; padding: .45rem .1rem; border-bottom: 1px solid var(--border); }
+  .modal.report-modal .rpt-overview td { display: block; padding: 0; border-bottom: none; }
+  .modal.report-modal .rpt-overview td:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .modal.report-modal .rpt-overview td.num { flex: 0 0 auto; text-align: right; font-weight: 700; white-space: nowrap; }
+  .modal.report-modal .rpt-overview tr:last-child { border-bottom: 2px solid var(--teal); background: #eef7f5; }
+}
+@media screen and (max-width: 400px) {
+  /* Very narrow phones: cap the header sync pill tighter so the topbar
+     row (brand + pill) never exceeds the viewport width. */
+  .topbar .sync-pill { max-width: 38vw; }
 }
 .finance-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .finance-item {
@@ -636,6 +679,8 @@ main {
   #print-root { display: block !important; }
   .doc-page { width: 100%; padding: 0; }
   .rpt-sheet { width: 100%; padding: 0; border: none; }
+  .rpt-cards { display: none !important; }
+  .rpt-detail-table { display: table !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -648,8 +693,8 @@ main {
   .brand img { height: 36px; }
   .brand strong { font-size: .86rem; letter-spacing: .02em; white-space: nowrap; }
   .brand span { display: none; }
-  .topbar-right { margin-left: auto; }
-  .sync-pill { max-width: 45vw; font-size: .7rem; padding: .34rem .55rem; }
+  .topbar-right { margin-left: auto; min-width: 0; }
+  .sync-pill { max-width: 45vw; min-width: 0; font-size: .7rem; padding: .34rem .55rem; }
 
   /* Navigation: a tidy 3 x 2 grid instead of a horizontally scrolling row.
      Sticky directly under the 56px header, so the active pill can never

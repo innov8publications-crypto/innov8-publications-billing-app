@@ -1,6 +1,6 @@
 /* INNOV8 BILLING service worker — cache-first app shell so the app
    installs and runs fully offline on Windows 11 and Android. */
-const CACHE_VERSION = "innov8-billing-v20";
+const CACHE_VERSION = "innov8-billing-v21";
 const APP_SHELL = [
   "./",
   "./index.html",

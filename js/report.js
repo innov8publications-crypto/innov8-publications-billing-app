@@ -167,6 +167,19 @@ export function renderMonthlyReportHTML(report, settings = {}) {
       + `<tr class="rpt-total"><td colspan="4">Total payments received</td><td class="num">${money(report.paymentsReceived)}</td></tr>`
     : `<tr><td colspan="5" class="rpt-empty">No payments received during this period.</td></tr>`;
 
+  // Mobile stacked-card versions of the payments-by-date table (same data;
+  // shown only on narrow screens inside the report modal — the table above
+  // remains the desktop, print and PDF layout).
+  const paymentsCards = report.monthPayments.length
+    ? report.monthPayments.map((p) => `<div class="rpt-card">
+        <div class="rpt-card-top"><span class="rpt-card-date">${esc(fmtDate(p.date))}</span><span class="rpt-card-amount">${money(p.amount)}</span></div>
+        <div class="rpt-card-row"><span class="rpt-card-label">Invoice</span><span class="rpt-card-value">${esc(p.documentNumber)}</span></div>
+        <div class="rpt-card-row"><span class="rpt-card-label">Customer</span><span class="rpt-card-value">${esc(p.customerName)}</span></div>
+        <div class="rpt-card-row"><span class="rpt-card-label">Method</span><span class="rpt-card-value">${esc(p.method)}</span></div>
+      </div>`).join("")
+      + `<div class="rpt-card rpt-card-total"><span>Total payments received</span><span class="rpt-card-amount">${money(report.paymentsReceived)}</span></div>`
+    : `<p class="rpt-empty">No payments received during this period.</p>`;
+
   const methodRows = report.methodGroups.length
     ? report.methodGroups.map((g) => `<tr><td>${esc(g.group)}</td><td class="num">${money(g.amount)}</td></tr>`).join("")
       + `<tr class="rpt-total"><td>Total</td><td class="num">${money(report.paymentsReceived)}</td></tr>`
@@ -181,6 +194,17 @@ export function renderMonthlyReportHTML(report, settings = {}) {
       </tr>`).join("")
       + `<tr class="rpt-total"><td colspan="3">Total production/service costs</td><td class="num">${money(report.productionCosts)}</td></tr>`
     : `<tr><td colspan="4" class="rpt-empty">No production/service costs recorded during this period.</td></tr>`;
+
+  // Mobile stacked-card versions of the internal costs table (same data;
+  // shown only on narrow screens inside the report modal).
+  const costCards = report.costsList.length
+    ? report.costsList.map((c) => `<div class="rpt-card">
+        <div class="rpt-card-top"><span class="rpt-card-date">${esc(fmtDate(c.date))}</span><span class="rpt-card-amount">${money(c.amount)}</span></div>
+        <div class="rpt-card-row"><span class="rpt-card-label">Invoice</span><span class="rpt-card-value">${esc(c.number)}</span></div>
+        <div class="rpt-card-row"><span class="rpt-card-label">Customer</span><span class="rpt-card-value">${esc(c.customerName)}</span></div>
+      </div>`).join("")
+      + `<div class="rpt-card rpt-card-total"><span>Total production/service costs</span><span class="rpt-card-amount">${money(report.productionCosts)}</span></div>`
+    : `<p class="rpt-empty">No production/service costs recorded during this period.</p>`;
 
   return `<div class="rpt-sheet" data-report-month="${esc(report.month)}">
     <div class="rpt-head">
@@ -198,10 +222,11 @@ export function renderMonthlyReportHTML(report, settings = {}) {
     <table class="rpt-table rpt-overview">${overviewRows}</table>
 
     <h2 class="rpt-h">Payments Received by Date</h2>
-    <table class="rpt-table">
+    <table class="rpt-table rpt-detail-table">
       <thead><tr><th>Date</th><th>Invoice</th><th>Customer</th><th>Method</th><th class="num">Amount (GH₵)</th></tr></thead>
       <tbody>${paymentsRows}</tbody>
     </table>
+    <div class="rpt-cards">${paymentsCards}</div>
 
     <h2 class="rpt-h">Payments by Method</h2>
     <table class="rpt-table">
@@ -211,10 +236,11 @@ export function renderMonthlyReportHTML(report, settings = {}) {
 
     <h2 class="rpt-h">Internal Production/Service Costs</h2>
     <p class="rpt-note">Internal only — production/service costs are never shown on customer documents, prints or PDFs.</p>
-    <table class="rpt-table">
+    <table class="rpt-table rpt-detail-table">
       <thead><tr><th>Date recorded</th><th>Invoice</th><th>Customer</th><th class="num">Cost (GH₵)</th></tr></thead>
       <tbody>${costRows}</tbody>
     </table>
+    <div class="rpt-cards">${costCards}</div>
 
     <div class="rpt-foot">
       <span>INNOV8 BILLING · Monthly Financial Report · ${esc(report.monthLabel)}</span>

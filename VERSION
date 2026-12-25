@@ -1,4 +1,4 @@
-INNOV8 BILLING v1.0.18 — Monthly Financial Report
+INNOV8 BILLING v1.0.19 — Mobile Monthly Financial Report layout
 Innov8 Publications, Accra, Ghana
 Offline-first PWA. Currency: GHS. VAT: not registered.
-Drop-in replacement for v1.0.17 — same IndexedDB database (schema v1), no fresh database required.
+Drop-in replacement for v1.0.18 — same IndexedDB database (schema v1), no fresh database required.
