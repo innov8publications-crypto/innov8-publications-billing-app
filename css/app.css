@@ -308,6 +308,15 @@ main {
 .viewer-head h2 { margin: 0; }
 .viewer-scroll { border: 1px solid var(--border); border-radius: 12px; overflow: auto; max-height: calc(100vh - 12rem); background: #fff; }
 
+/* Document editor split workspace scaffolding (preview/divider are desktop
+   only; on mobile and for non-split document types they stay hidden and the
+   editor keeps its single-column flow). */
+.doc-preview-panel { display: none; }
+.doc-split-divider { display: none; }
+.doc-preview-toolbar { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-bottom: .55rem; }
+.doc-preview-toolbar .btn.small { min-height: 34px; padding: .3rem .6rem; }
+.doc-preview-pages { margin-left: .35rem; }
+
 /* Desktop windows (>720px only): compact, viewport-fitting modals with
    side-by-side fields and sticky action bars, so forms/viewers need little
    or no scrolling at common PC resolutions. Mobile modal rules below are
@@ -337,6 +346,49 @@ main {
   .viewer-scroll { max-height: calc(100dvh - 10.75rem); }
   .items-editor th, .items-editor td { padding: .3rem; }
   .items-editor input { min-height: 38px; padding: .45rem .6rem; }
+}
+
+/* Desktop split workspace for the invoice / quotation / receipt editors
+   only (.modal.doc-split, >720px): editing controls on the left, live
+   preview on the right, actions in a fixed bottom toolbar. The modal
+   itself does not scroll — each panel owns its single scroll area, so
+   there is no scrolling window inside another scrolling window. */
+@media (min-width: 721px) {
+  .modal.doc-split {
+    width: min(1340px, calc(100vw - 2.5rem)); max-height: calc(100dvh - 2rem);
+    overflow: hidden; display: flex; flex-direction: column; padding: 1rem 1.1rem;
+  }
+  .modal.doc-split .doc-split-head { flex: 0 0 auto; }
+  .modal.doc-split .doc-split-head p { margin-top: 0; }
+  .modal.doc-split .doc-split-body {
+    flex: 1 1 auto; min-height: 0; display: grid;
+    grid-template-columns: minmax(330px, var(--split-left, 46%)) 12px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "edit divider preview" "foot foot foot";
+  }
+  .modal.doc-split .doc-edit-panel { display: contents; }
+  .modal.doc-split .doc-edit-fields {
+    grid-area: edit; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: .9rem;
+  }
+  .modal.doc-split .doc-split-divider {
+    grid-area: divider; display: block; position: relative; min-height: 0;
+    cursor: col-resize; touch-action: none; outline: none;
+  }
+  .modal.doc-split .doc-split-divider::before {
+    content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px;
+    transform: translateX(-50%); background: var(--border); border-radius: 2px;
+  }
+  .modal.doc-split .doc-split-divider:hover::before,
+  .modal.doc-split .doc-split-divider:focus-visible::before { background: var(--teal); }
+  .modal.doc-split .doc-preview-panel {
+    grid-area: preview; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-left: .9rem;
+  }
+  .modal.doc-split .doc-editor-preview { flex: 1 1 auto; min-height: 0; max-height: none; }
+  .modal.doc-split .doc-split-footer {
+    grid-area: foot; position: static; z-index: auto; background: #fff;
+    border-top: 1px solid #edf3ef; padding: .7rem 0 .1rem; margin-top: .7rem;
+    justify-content: flex-end;
+  }
 }
 /* Preview-only fit-to-width scaling. The document sheet keeps its natural
    794px A4 proportions inside .doc-preview-inner; JavaScript scales that

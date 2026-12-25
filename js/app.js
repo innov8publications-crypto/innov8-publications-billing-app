@@ -487,9 +487,9 @@ function viewSettings() {
 
 // ---------------- Modals ----------------
 
-function openModal(html) {
+function openModal(html, extraClass = "") {
   state.modal = true;
-  $("#modal-root").innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
+  $("#modal-root").innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal ${extraClass}" role="dialog" aria-modal="true">${html}</div></div>`;
 }
 
 function closeModal() {
@@ -561,10 +561,15 @@ async function documentEditor(docInput = null) {
     .map((d) => `<option value="${d.id}" ${d.id === doc.creditAgainst ? "selected" : ""}>${escapeHtml(d.number)} — ${escapeHtml(d.customerSnapshot?.name || "")}</option>`)
     .join("");
   const snap = doc.customerSnapshot || {};
+  state._editorBaseDoc = doc;
   openModal(`
+    <div class="doc-split-head">
     <h2>${isIssuedEdit ? `Correct issued ${labelFor(doc.type)} — ${escapeHtml(doc.number)}` : isEdit ? `Edit ${labelFor(doc.type)}` : `New ${labelFor(doc.type)}`}</h2>
     <p class="muted">Number: <strong id="next-number-label">${escapeHtml(doc.number || `Next on issue: ${nextNo}`)}</strong> · Status: ${doc.status}${isIssuedEdit ? " · Corrections keep the number and all payment/receipt records; the change is recorded in the correction history." : ""}</p>
-    <form id="document-form" class="form">
+    </div>
+    <div class="doc-split-body">
+    <form id="document-form" class="form doc-edit-panel">
+      <div class="doc-edit-fields">
       <div class="grid2">
         <label>Type
           <select name="type" ${isEdit ? "disabled" : ""}>
@@ -597,14 +602,32 @@ async function documentEditor(docInput = null) {
       </div>
       <p class="muted">Total preview: <strong id="doc-total-preview">${fmtMoney(documentTotal(doc))}</strong></p>
       ${isIssuedEdit ? `<p class="issued-warning" id="issued-warning" hidden></p>` : ""}
-      <div class="actions">
+      </div>
+      <div class="actions doc-split-footer">
         <button class="btn" type="button" data-action="modal-close">Cancel</button>
         ${isIssuedEdit
           ? `<button class="btn primary" type="submit" name="mode" value="save">Save Changes</button>`
           : `<button class="btn" type="submit" name="mode" value="draft">Save draft</button>
              <button class="btn primary" type="submit" name="mode" value="issue">Save &amp; Issue ${labelFor(doc.type)}</button>`}
       </div>
-    </form>`);
+    </form>
+    <div class="doc-split-divider" data-split-divider role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize the editing and preview panels"></div>
+    <aside class="doc-preview-panel" aria-label="Live document preview">
+      <div class="doc-preview-toolbar">
+        <span class="muted small"><strong>Live preview</strong></span>
+        <button class="btn small" type="button" data-preview-act="out" title="Zoom out">−</button>
+        <span class="small muted" data-preview-zoom>Fit</span>
+        <button class="btn small" type="button" data-preview-act="in" title="Zoom in">+</button>
+        <button class="btn small" type="button" data-preview-act="fit">Fit</button>
+        <button class="btn small" type="button" data-preview-act="prev" title="Previous page">‹</button>
+        <span class="small muted" data-preview-pages>Page 1 of 1</span>
+        <button class="btn small" type="button" data-preview-act="next" title="Next page">›</button>
+      </div>
+      <div class="viewer-scroll doc-preview doc-editor-preview" data-editor-preview-scroll>
+        <div class="doc-preview-scale"><div class="doc-preview-inner" data-editor-preview-inner></div></div>
+      </div>
+    </aside>
+    </div>`, SHAREABLE_TYPES.includes(doc.type) ? "doc-split" : "");
   const form = $("#document-form");
   if (isIssuedEdit) {
     form.dataset.issuedEdit = "1";
@@ -614,9 +637,13 @@ async function documentEditor(docInput = null) {
   // so switching type mid-edit keeps working (previously they vanished).
   const syncTypeFields = async () => {
     const type = form.type.value;
+    // Split workspace applies to invoice/quotation/receipt editors only;
+    // switching to pro-forma/credit-note restores the single-column window.
+    $(".modal")?.classList.toggle("doc-split", SHAREABLE_TYPES.includes(type));
     $("#valid-days-field").hidden = type !== "quotation";
     $("#credit-against-field").hidden = type !== "creditNote" || isIssuedEdit;
     $("#production-cost-field").hidden = !(type === "invoice" || type === "proforma") || isIssuedEdit;
+    refreshEditorPreview();
     if (!isEdit) {
       const n = await peekNextNumber(type, form.date.value).catch(() => "");
       const label = $("#next-number-label");
@@ -636,6 +663,56 @@ async function documentEditor(docInput = null) {
   form.date.addEventListener("change", syncTypeFields);
   if (form.customerId) form.customerId.addEventListener("change", refreshCreditOptions);
   syncTypeFields();
+  // Live preview (desktop split): initial render, zoom/page controls,
+  // panel refit on resize, and a draggable divider between the panels.
+  refreshEditorPreview();
+  const previewScroll = $("[data-editor-preview-scroll]");
+  previewScroll?.addEventListener("scroll", () => updateEditorPreviewPages(), { passive: true });
+  $$("[data-preview-act]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const info = editorPreviewPageInfo();
+      if (!info) return;
+      const act = btn.dataset.previewAct;
+      if (act === "fit") editorPreviewZoom = 0;
+      else if (act === "in") editorPreviewZoom = Math.min(2, (editorPreviewZoom || info.scale) * 1.25);
+      else if (act === "out") editorPreviewZoom = Math.max(0.3, (editorPreviewZoom || info.scale) / 1.25);
+      else if (act === "prev" || act === "next") {
+        const target = Math.min(info.pages, Math.max(1, info.cur + (act === "next" ? 1 : -1)));
+        info.scroller.scrollTo({ top: (target - 1) * info.pageH, behavior: "smooth" });
+        return;
+      } else return;
+      fitEditorPreview();
+    });
+  });
+  const divider = $("[data-split-divider]");
+  const splitBody = $(".doc-split-body");
+  if (divider && splitBody) {
+    const setSplit = (clientX) => {
+      const r = splitBody.getBoundingClientRect();
+      if (!r.width) return;
+      const pct = Math.min(62, Math.max(38, ((clientX - r.left) / r.width) * 100));
+      splitBody.style.setProperty("--split-left", `${pct}%`);
+      fitEditorPreview();
+    };
+    let dragging = false;
+    divider.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      try { divider.setPointerCapture(e.pointerId); } catch { /* noop */ }
+      setSplit(e.clientX);
+    });
+    divider.addEventListener("pointermove", (e) => { if (dragging) setSplit(e.clientX); });
+    divider.addEventListener("pointerup", () => { dragging = false; });
+    divider.addEventListener("pointercancel", () => { dragging = false; });
+    divider.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const cur = parseFloat(getComputedStyle(splitBody).getPropertyValue("--split-left")) || 46;
+      splitBody.style.setProperty("--split-left", `${Math.min(62, Math.max(38, cur + (e.key === "ArrowRight" ? 2 : -2)))}%`);
+      fitEditorPreview();
+    });
+  }
+  window.removeEventListener("resize", fitEditorPreview);
+  window.addEventListener("resize", fitEditorPreview);
   form.addEventListener("input", updateTotalPreview);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -711,6 +788,101 @@ function itemRow(it = { qty: 1, desc: "", unitPrice: 0 }) {
     <td><button class="btn small danger" type="button" data-action="remove-item-row" aria-label="Remove item">✕</button></td></tr>`;
 }
 
+// ---- Editor live preview (desktop split workspace; hidden on mobile) ----
+let editorPreviewZoom = 0; // 0 = fit-to-panel width
+
+function editorDraftFromForm() {
+  const form = $("#document-form");
+  if (!form) return null;
+  const base = state._editorBaseDoc || {};
+  const f = new FormData(form);
+  const items = $$("#items-body tr").map((tr) => ({
+    qty: Number(tr.querySelector("[data-field='qty']")?.value) || 0,
+    desc: tr.querySelector("[data-field='desc']")?.value || "",
+    unitPrice: Number(tr.querySelector("[data-field='unitPrice']")?.value) || 0,
+  }));
+  const customerId = f.get("customerId") || base.customerId || "";
+  let customerSnapshot;
+  if (form.dataset.issuedEdit === "1") {
+    customerSnapshot = {
+      name: f.get("snapName") || "", attn: f.get("snapAttn") || "",
+      address: f.get("snapAddress") || "", phone: f.get("snapPhone") || "",
+    };
+  } else {
+    const c = state.customers.find((x) => x.id === customerId);
+    customerSnapshot = c
+      ? { name: c.name || "", attn: c.attn || "", address: c.address || "", phone: c.phone || "" }
+      : (base.customerSnapshot || { name: "", attn: "", address: "", phone: "" });
+  }
+  return {
+    ...base,
+    type: form.type?.value || base.type || "invoice",
+    customerId,
+    customerSnapshot,
+    date: f.get("date") || base.date || todayISO(),
+    dueDate: f.get("dueDate") || "",
+    validDays: Number(f.get("validDays")) || base.validDays || 5,
+    creditAgainst: f.get("creditAgainst") || "",
+    items,
+    discountPct: Number(f.get("discountPct")) || 0,
+    notes: f.get("notes") || "",
+    terms: f.get("terms") || "",
+  };
+}
+
+function editorPreviewPageInfo() {
+  const scroller = $("[data-editor-preview-scroll]");
+  const inner = $("[data-editor-preview-inner]");
+  if (!scroller || !inner || scroller.clientWidth < 10) return null;
+  const scale = editorPreviewZoom > 0 ? editorPreviewZoom : scroller.clientWidth / 794;
+  const pageH = 794 * (297 / 210) * scale;
+  const pages = Math.max(1, Math.ceil(inner.scrollHeight / (794 * (297 / 210))));
+  const cur = Math.min(pages, Math.floor(scroller.scrollTop / pageH) + 1);
+  return { scroller, scale, pageH, pages, cur };
+}
+
+function updateEditorPreviewPages() {
+  const info = editorPreviewPageInfo();
+  const el = $("[data-preview-pages]");
+  if (el && info) el.textContent = `Page ${info.cur} of ${info.pages}`;
+}
+
+function fitEditorPreview() {
+  const scroller = $("[data-editor-preview-scroll]");
+  const inner = $("[data-editor-preview-inner]");
+  if (!scroller || !inner || scroller.clientWidth < 10) return;
+  const scaler = scroller.querySelector(".doc-preview-scale");
+  const scale = editorPreviewZoom > 0 ? editorPreviewZoom : scroller.clientWidth / 794;
+  inner.style.transform = `scale(${scale})`;
+  if (scaler) {
+    scaler.style.width = `${794 * scale}px`;
+    scaler.style.height = `${inner.scrollHeight * scale}px`;
+  }
+  const zoomEl = $("[data-preview-zoom]");
+  if (zoomEl) zoomEl.textContent = editorPreviewZoom > 0 ? `${Math.round(editorPreviewZoom * 100)}%` : "Fit";
+  updateEditorPreviewPages();
+}
+
+function refreshEditorPreview() {
+  const inner = $("[data-editor-preview-inner]");
+  const form = $("#document-form");
+  if (!inner || !form) return;
+  const draft = editorDraftFromForm();
+  if (!draft) return;
+  const base = state._editorBaseDoc || {};
+  const paid = base.status === "issued" && base.id ? paidForDocument(state.payments, base.id) : 0;
+  const creditAgainst = draft.creditAgainst
+    ? state.documents.find((d) => d.id === draft.creditAgainst) : null;
+  inner.innerHTML = renderDocumentHTML(draft, state.settings, {
+    paid,
+    credits: draft.type === "creditNote" ? creditsForDocument(state.documents, draft.id) : 0,
+    creditAgainstNumber: creditAgainst?.number || "",
+  });
+  const img = inner.querySelector("img");
+  if (img && !img.complete) img.addEventListener("load", () => fitEditorPreview(), { once: true });
+  requestAnimationFrame(fitEditorPreview);
+}
+
 function updateTotalPreview() {
   const rows = $$("#items-body tr").map((tr) => ({
     qty: Number(tr.querySelector("[data-field='qty']").value) || 0,
@@ -735,6 +907,7 @@ function updateTotalPreview() {
       warn.textContent = "";
     }
   }
+  refreshEditorPreview();
 }
 
 // ---- Document sharing (WhatsApp / email) ----

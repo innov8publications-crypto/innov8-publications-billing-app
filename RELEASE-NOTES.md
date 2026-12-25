@@ -1,5 +1,34 @@
 # INNOV8 BILLING — Release Notes
 
+## v1.0.13 — Desktop split-screen document editors
+
+**One focused desktop improvement.** On screens wider than 720px, the
+**invoice, quotation and receipt** creation/editing windows are now a
+spacious split-screen workspace: editing controls on the left, a **live
+preview** on the right. The preview uses the exact same HTML as the
+viewer/print/PDF output, so what you see while typing is what prints —
+page proportions included. It updates immediately on every edit
+(customer, dates, items, discount, notes/terms). The centre divider can
+be dragged (or nudged with the arrow keys) to resize the panels, and the
+preview has zoom (Fit / + / −) plus page navigation for multi-page
+documents instead of shrinking everything unreadably.
+
+**No more nested scrolling.** The editor modal itself no longer scrolls;
+each panel owns a single scroll area, and the important actions sit in a
+fixed bottom toolbar (Cancel, Save draft, Save & Issue … — or
+Save Changes when correcting an issued document) that is always visible.
+Receipts keep their simpler workflow: receipt details left, live receipt
+preview right.
+
+**Nothing else changes.** This applies only to the invoice, quotation
+and receipt editors on desktop. Pro-forma/credit-note editors, the
+dashboard, sidebar, settings, customer directory and every other window
+are untouched, and the mobile/Android layout is byte-for-byte the same
+behaviour as before (single column, preview hidden). Colours, fonts,
+branding/logo, numbering, calculations, PDF templates, WhatsApp/email
+sharing and Sharing Messages templates, Google Drive sync and the
+IndexedDB schema (still v1, no migration) are all preserved exactly.
+
 ## v1.0.12 — Extended sharing, message templates & desktop windows
 
 **Part 1 — Sharing for invoices, receipts and quotations.** The viewer
